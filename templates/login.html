@@ -1,5 +1,6 @@
 {% extends 'base.html' %}
 {% block body %}
+<link rel="stylesheet" href="{{ url_for('static', filename='chat-entry.css', v='desk1') }}">
 <main class="login-wrap">
   <section class="login-card" aria-labelledby="loginTitle">
     <a class="account-brand" href="{{ url_for('login') }}" aria-label="请输入文本工作室">
@@ -20,6 +21,9 @@
       <label>密码<input name="password" type="password" required autocomplete="current-password"></label>
       <button class="primary full login-submit" type="submit">登录</button>
     </form>
+    {% if studio_oidc_enabled %}
+    <a class="studio-login-alternative" href="{{ url_for('studio_auth.studio_login', next=request.args.get('next')) }}">通过请输入文本工作室登录</a>
+    {% endif %}
   </section>
 </main>
 {% endblock %}

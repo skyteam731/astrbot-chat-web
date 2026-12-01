@@ -1,0 +1,124 @@
+/* Shared sign-in and account-linking surface. */
+.login-wrap {
+  --account-ink: #171b24;
+  --account-sub: #626b79;
+  --account-muted: #737c89;
+  --account-line: #e1e4e9;
+  --account-line-strong: #d4d9e1;
+  --account-blue: #245bcf;
+  --account-blue-hover: #1d4fb8;
+  --account-glass: #fff;
+  --account-white: #f7f8fa;
+  --account-shadow: 0 12px 32px rgba(25, 35, 52, .07);
+  --account-radius: 16px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  height: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  background: #f1f2f4;
+  color: var(--account-ink);
+}
+
+.login-wrap *, .login-wrap *::before, .login-wrap *::after { box-sizing: border-box; }
+.login-wrap :focus-visible {
+  outline: 3px solid rgba(36, 91, 207, .28);
+  outline-offset: 3px;
+}
+.login-card {
+  width: min(100%, 388px);
+  padding: 28px;
+  border: 1px solid #e5e7eb;
+  border-radius: var(--account-radius);
+  background: #fff;
+  box-shadow: var(--account-shadow);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.account-brand { min-height: 36px; gap: 10px; }
+.account-brand-mark { width: 32px; height: 32px; border-radius: 9px; }
+.account-brand-name { color: #343b46; font-size: 14px; font-weight: 600; letter-spacing: -.015em; }
+.login-intro { margin: 25px 0 20px; }
+.login-intro h1 { font-size: 24px; font-weight: 650; letter-spacing: -.025em; }
+.login-form { gap: 15px; }
+.login-wrap label { gap: 6px; color: #454d59; font-size: 13px; font-weight: 570; }
+.login-wrap input {
+  min-height: 44px;
+  border-color: var(--account-line-strong);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--account-ink);
+  font-size: 16px;
+}
+.login-wrap input::placeholder { color: #737c89; }
+.login-wrap input:focus {
+  border-color: var(--account-blue);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(36, 91, 207, .12);
+}
+.login-wrap .primary {
+  border-color: var(--account-blue);
+  border-radius: 9px;
+  background: var(--account-blue);
+  box-shadow: none;
+}
+.login-wrap .primary:hover { background: var(--account-blue-hover); }
+.login-submit { min-height: 46px !important; margin-top: 1px; font-size: 14px !important; font-weight: 600 !important; }
+.studio-login-alternative {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 10px;
+  border-color: var(--account-line-strong);
+  border-radius: 9px;
+  color: var(--account-blue);
+  font-size: 14px;
+  font-weight: 600;
+}
+.studio-login-alternative:hover { border-color: #b9c7e2; background: #f6f8fc; }
+.login-wrap .notice, .login-wrap .error {
+  border-radius: 9px;
+  background: #f7f8fa;
+  color: #414a57;
+  overflow-wrap: anywhere;
+}
+.login-wrap .error { border-color: #ead0ce; background: #fff5f3; color: #773b39; }
+.entry-description { margin: -4px 0 20px; color: #555e6b; font-size: 14px; line-height: 1.55; }
+.studio-signin { text-align: left; }
+.studio-signin .login-intro { margin-bottom: 18px; }
+.studio-signin-link {
+  width: 100%;
+  min-height: 46px;
+  display: inline-grid;
+  place-items: center;
+  margin-top: 0;
+  padding: 10px 14px;
+  border: 1px solid var(--account-blue);
+  border-radius: 9px;
+  background: var(--account-blue);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.studio-signin-link:hover { border-color: var(--account-blue-hover); background: var(--account-blue-hover); }
+.studio-signin-link:active { transform: none; }
+.studio-signin-link[aria-busy="true"] .studio-signin-label { opacity: 0; }
+.studio-signin-spinner { border-color: rgba(255,255,255,.45); border-top-color: #fff; }
+.studio-signin-wash { background: #f1f2f4; }
+
+@media (max-width: 380px) {
+  .login-wrap { padding-right: 12px; padding-left: 12px; }
+  .login-card { padding: 23px 19px; border-radius: 14px; }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .login-card { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-signin-link { transition: none; }
+}

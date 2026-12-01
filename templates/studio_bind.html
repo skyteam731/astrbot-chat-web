@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block body %}
+<link rel="stylesheet" href="{{ url_for('static', filename='chat-entry.css', v='desk1') }}">
+<main class="login-wrap">
+  <section class="login-card" aria-labelledby="bind-title">
+    <a class="account-brand" href="{{ url_for('login') }}" aria-label="请输入文本工作室">
+      <img class="account-brand-mark" src="{{ url_for('static', filename='studio-mark.svg') }}" alt="">
+      <span class="account-brand-name">请输入文本工作室</span>
+    </a>
+    <header class="login-intro"><h1 id="bind-title">绑定 Chat 账号</h1></header>
+    <p class="entry-description">验证原账号后，即可继续使用历史对话。</p>
+    {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+    <form class="login-form" method="post" action="{{ url_for('studio_auth.studio_bind') }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>原 Chat 账号<input name="username" maxlength="64" required autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label>原 Chat 密码<input name="password" type="password" maxlength="1024" required autocomplete="current-password"></label>
+      <button class="primary full login-submit" type="submit">验证并绑定</button>
+    </form>
+    <a class="studio-login-alternative" href="{{ url_for('login') }}">返回登录</a>
+  </section>
+</main>
+{% endblock %}

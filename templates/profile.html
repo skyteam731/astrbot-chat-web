@@ -6,14 +6,15 @@
     <div class="account-heading"><div><h1>个人资料</h1></div><div class="profile-avatar" aria-hidden="true">{{ (user.real_name or user.username)[:1]|upper }}</div></div>
   </header>
   <div class="account-content">
+    <p id="profileSaveStatus" class="notice" role="status" hidden></p>
     {% for category,message in notices %}<div class="notice {{ category }}" role="status">{{ message }}</div>{% endfor %}
     {% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
 
     <section class="settings-group account-card" aria-labelledby="profileInfoTitle">
       <div class="settings-group-title"><span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.4-3.4 2.6-5.2 6.5-5.2s6.1 1.8 6.5 5.2"/></svg></span><h2 id="profileInfoTitle">个人信息</h2></div>
-      <form class="profile-form account-form settings-form" method="post" action="{{ url_for('profile') }}">
+      <form id="displayNameForm" class="profile-form account-form settings-form" method="post" action="{{ url_for('profile') }}">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-        <div class="settings-row"><div class="settings-label"><b>显示姓名</b><small>用于工作台欢迎语</small></div><label class="settings-control"><span class="visually-hidden">显示姓名</span><input name="real_name" value="{{ user.real_name }}" placeholder="未设置" maxlength="40" autocomplete="name"></label></div>
+        <div class="settings-row"><div class="settings-label"><b>显示姓名</b><small>用于工作台欢迎语</small></div><label class="settings-control"><span class="visually-hidden">显示姓名</span><input name="real_name" data-account-initial="{{ user.username[:1]|upper }}" value="{{ user.real_name }}" placeholder="未设置" maxlength="40" autocomplete="name"></label></div>
         <div class="settings-row"><div class="settings-label"><b>登录账号</b><small>由管理员管理</small></div><div class="settings-value">{{ user.username }}</div></div>
         <div class="settings-actions"><button class="primary" type="submit">保存资料</button></div>
       </form>
@@ -31,4 +32,5 @@
     </section>
   </div>
 </main>
+<script src="{{ url_for('static', filename='profile.js', v='desk1') }}" defer></script>
 {% endblock %}
