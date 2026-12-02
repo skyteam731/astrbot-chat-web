@@ -49,22 +49,27 @@ async function api(path, options = {}) {
 
 function protectMath(source) {
   const formulas = [];
+  function preserve(value, raw, display = false) {
+    const token = 'ASTROMATHTOKEN' + formulas.length + 'END';
+    formulas.push({ token, value, source: raw, display });
+    return token;
+  }
+
   const delimited = /\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$[^$\n]+?\$/g;
   let protectedSource = String(source || '').replace(delimited, (raw, offset, full) => {
     if (full[offset - 1] === '\\') return raw;
     const display = raw.startsWith('$$') || raw.startsWith('\\[');
-    const value = display ? raw.slice(2, -2) : raw.slice(1, -1);
-    const token = `ASTROMATHTOKEN${formulas.length}END`;
-    formulas.push({ token, value, source: raw, display });
-    return token;
+    const width = raw.startsWith('$') && !display ? 1 : 2;
+    return preserve(raw.slice(width, -width), raw, display);
   });
+
+  // Recover a broken parenthesized formula inside bold text without changing ordinary parentheses.
+  const brokenBoldMath = /\*\*(\( *(\\(?:mathbf|mathrm|mathit|frac|sqrt|boxed)\b[^\n*]*?)\\{1,2}\)?)(?=\*\*)/g;
+  protectedSource = protectedSource.replace(brokenBoldMath, (_, raw, value) => '**' + preserve(value, raw));
+
   const bareLatex = /\\(?:boxed|frac|sqrt|text|mathrm|mathbf|operatorname)\{(?:[^{}]|\{[^{}]*\})*\}(?:\{(?:[^{}]|\{[^{}]*\})*\})?/g;
-  protectedSource = protectedSource.replace(bareLatex, (raw, offset, full) => {
-    if (full[offset - 1] === '\\') return raw;
-    const token = `ASTROMATHTOKEN${formulas.length}END`;
-    formulas.push({ token, value: raw, source: raw, display: false });
-    return token;
-  });
+  protectedSource = protectedSource.replace(bareLatex, (raw, offset, full) =>
+    full[offset - 1] === '\\' ? raw : preserve(raw, raw));
   return { protectedSource, formulas };
 }
 
