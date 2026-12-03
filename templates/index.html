@@ -5,7 +5,7 @@
 {%- endmacro %}
 {% block head %}
 <link id="cgo-clr-style" rel="stylesheet" href="{{ url_for('static', filename='vendor/cgo-ui/2.2.2/cgo_clr.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='chat-ui.css', v='cgo1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='chat-ui.css', v='cgo2') }}">
 <script type="module" src="{{ url_for('static', filename='vendor/cgo-ui/2.2.2/cgo-ui.js') }}"></script>
 {% endblock %}
 {% block body %}
@@ -64,13 +64,25 @@
   <button id="sidebarBackdrop" class="sidebar-backdrop" type="button" tabindex="-1" aria-label="关闭导航"></button>
   <main class="main">
     <header class="topbar">
-      <button id="sidebarToggle" class="icon-button" type="button" aria-label="切换侧栏" aria-controls="sidebar">{{ icon('sidebar') }}</button>
-      <span class="toolbar-divider" aria-hidden="true"></span><div class="page-title">新对话</div>
-      <label class="model-control" title="选择模型">{{ icon('model') }}<select id="modelSelect" aria-label="选择模型"><option value="">读取模型中…</option></select></label>
-      <details class="chat-menu" id="chatMenu" hidden>
-        <summary class="icon-button" aria-label="当前对话选项" title="当前对话选项">{{ icon('more') }}</summary>
-        <div class="chat-menu-items"><button id="renameChat" type="button">重命名</button><button id="pinChat" type="button">置顶对话</button><button id="archiveChat" type="button">归档对话</button><button id="deleteChat" class="danger-action" type="button">删除对话</button></div>
-      </details>
+      <div class="toolbar-panel toolbar-context">
+        <button id="sidebarToggle" class="icon-button float-trigger" type="button" aria-label="切换侧栏" aria-controls="sidebar">{{ icon('sidebar') }}</button>
+        <span class="toolbar-divider" aria-hidden="true"></span>
+        <div class="page-title">新对话</div>
+      </div>
+      <div class="toolbar-panel toolbar-actions">
+        <label class="model-control" title="选择模型">
+          {{ icon('model') }}<select id="modelSelect" aria-label="选择模型"><option value="">读取模型中…</option></select>
+        </label>
+        <details class="chat-menu" id="chatMenu" hidden>
+          <summary class="icon-button float-trigger" aria-label="当前对话选项" title="当前对话选项">{{ icon('more') }}</summary>
+          <div class="chat-menu-items">
+            <button id="renameChat" data-menu-icon="edit" type="button">重命名</button>
+            <button id="pinChat" data-menu-icon="pin" type="button">置顶对话</button>
+            <button id="archiveChat" data-menu-icon="folder" type="button">归档对话</button>
+            <button id="deleteChat" data-menu-icon="delete" class="danger-action" type="button">删除对话</button>
+          </div>
+        </details>
+      </div>
     </header>
     <div id="notice" class="live-notice" role="status" aria-live="polite" hidden></div>
     <div id="chatSurface" class="chat-surface is-empty">
@@ -115,6 +127,6 @@
   </header><div id="dialogBody" class="dialog-body"></div><div id="dialogNotice" role="status" hidden></div></div>
 </dialog>
 <script src="{{ url_for('static', filename='vendor/markdown-it/markdown-it.min.js', v='15.0.3') }}"></script><script src="{{ url_for('static', filename='vendor/dompurify/purify.min.js', v='3.4.18') }}"></script><script src="{{ url_for('static', filename='vendor/katex/katex.min.js', v='0.19.1') }}"></script><script src="{{ url_for('static', filename='app.js', v='math1') }}"></script>
-<script src="{{ url_for('static', filename='workspace.js', v='cgo1') }}"></script>
-<script src="{{ url_for('static', filename='chat-ui.js', v='cgo1') }}" defer></script>
+<script src="{{ url_for('static', filename='workspace.js', v='cgo2') }}"></script>
+<script src="{{ url_for('static', filename='chat-ui.js', v='cgo2') }}" defer></script>
 {% endblock %}
