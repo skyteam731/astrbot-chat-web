@@ -114,41 +114,63 @@ function renderTemplateManager(preferredGroup, initialQuery = '') {
     {kind:'private', title:'我的', id:'myTemplates', items:templateCache},
     {kind:'example', title:'示例', id:'exampleTemplates', items:exampleCache},
   ];
-  let selected = groups.find(group => group.kind === preferredGroup) || groups.find(group => group.items.length) || groups[0];
+  let selected = groups.find(group => group.kind === preferredGroup) || null;
   openDialog('提示模板', `
     <div class="template-toolbar">
-      <label class="search-box"><input id="templateSearch" type="search" placeholder="搜索全部模板" aria-label="搜索全部模板" enterkeyhint="search"></label>
+      <label class="search-box"><input id="templateSearch" type="search" placeholder="搜索模板名称和内容" aria-label="搜索模板名称和内容" enterkeyhint="search"></label>
       <button id="newTemplate" class="secondary" type="button">新建个人模板</button>
       ${canManagePublicTemplates ? '<a href="/admin/templates" class="secondary" target="_blank" rel="noopener">管理公共模板</a>' : ''}
     </div>
     <div id="templateGroups" class="template-groups" role="group" aria-label="模板分类"></div>
     <div class="template-columns">${groups.map(group => `<section><h3>${group.title}模板</h3><div id="${group.id}" class="template-list"></div></section>`).join('')}</div>
-    <p id="templateEmpty" class="empty-history" hidden></p>`);
+    <p id="templateEmpty" class="empty-history" role="status" hidden></p>`);
   const search = $('#templateSearch');
+  const groupControl = $('#templateGroups');
   search.value = initialQuery;
-  const tabs = groups.map(group => {
-    const button = action(group.title, () => {
-      selected = group;
-      search.value = '';
+  const categories = [null, ...groups];
+  const controls = categories.map(category => {
+    const label = category?.title || '全部';
+    const button = action(label, () => {
+      selected = category;
       renderLists();
     });
-    $('#templateGroups').append(button);
+    groupControl.append(button);
     return button;
   });
+  if (window.customElements) {
+    customElements.whenDefined('cgo-tabs').then(() => {
+      if (!groupControl.isConnected || groupControl.contains(document.activeElement)) return;
+      const tabs = document.createElement('cgo-tabs');
+      tabs.setAttribute('inline', '');
+      tabs.index = categories.indexOf(selected);
+      for (const category of categories) {
+        const tab = document.createElement('cgo-tab');
+        tab.label = category?.title || '全部';
+        tabs.append(tab);
+      }
+      tabs.addEventListener('cgo-tab-change', event => {
+        selected = categories[event.detail.index] ?? null;
+        renderLists();
+      });
+      groupControl.replaceChildren(tabs);
+    });
+  }
   function renderLists() {
     const query = search.value.trim().toLocaleLowerCase();
     let total = 0;
-    groups.forEach((group, index) => {
+    controls.forEach((button, index) => {
+      button.setAttribute('aria-pressed', String(selected === categories[index]));
+    });
+    groups.forEach(group => {
       const list = $('#' + group.id);
       const matches = group.items.filter(item => `${item.name} ${item.content}`.toLocaleLowerCase().includes(query));
-      const visible = query ? matches.length > 0 : selected === group;
-      tabs[index].setAttribute('aria-pressed', String(!query && selected === group));
+      const visible = (!selected || selected === group) && matches.length > 0;
       list.parentElement.hidden = !visible;
-      list.previousElementSibling.hidden = !query;
+      list.previousElementSibling.hidden = Boolean(selected);
       list.replaceChildren();
       if (visible) {
         total += matches.length;
-        for (const item of matches) list.append(templateCard(item, group.kind, () => renderTemplateManager(selected.kind, search.value)));
+        for (const item of matches) list.append(templateCard(item, group.kind, () => renderTemplateManager(selected?.kind, search.value)));
       }
     });
     $('#templateEmpty').hidden = total > 0;
