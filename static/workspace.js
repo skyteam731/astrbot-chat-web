@@ -16,7 +16,7 @@ function setWorkspaceView(view) {
     else button.removeAttribute('aria-current');
   }
   $('#chatSurface').hidden = view !== 'chats';
-  $('#chatList').hidden=view!=='chats';$('#chatMenu').open=false;$('#chatMenu').hidden=view!=='chats'||!activeChat;
+  $('#chatList').hidden=view!=='chats';$('#workspaceMenu').open=false;$('#chatMenu').hidden=view!=='chats'||!activeChat;
   document.querySelector('.history-heading').hidden=view!=='chats';$('#chatArchiveFilter').hidden=view!=='chats';
   $('#workspaceMain').hidden=view==='chats';$('#bookmarksPage').hidden=view!=='bookmarks';
   $('#conversation').hidden=view!=='chats';$('#composer').hidden=view!=='chats';
@@ -27,7 +27,7 @@ function setWorkspaceView(view) {
 }
 function openDialog(title, html, opener = document.activeElement) {
   if(!workspaceDialog.open && !dialogOpener?.isConnected)dialogOpener = opener;
-  $('#chatMenu').open=false;
+  $('#workspaceMenu').open=false;
   workspaceDialog.classList.toggle('template-manager',title==='提示模板');
   $('#dialogTitle').textContent = title;
   $('#dialogNotice').hidden = true;
@@ -208,6 +208,7 @@ function previewTemplate(item, back) {
 function insertTemplate(content, replace) {
   const next=replace||!inputEl.value.trim()?content:`${inputEl.value.trimEnd()}\n\n${content}`;
   if(next.length>20000){notify('插入后超过 20,000 字限制，请精简模板或草稿。');return;}
+  if(workspaceMode==='bookmarks')setWorkspaceView('chats');
   inputEl.value=next;resizeInput();inputEl.dispatchEvent(new Event('input',{bubbles:true}));dialogOpener=inputEl;closeDialog();inputEl.focus();inputEl.setSelectionRange(next.length,next.length);notify('已填入草稿');
 }
 $('#navChats').onclick=()=>setWorkspaceView('chats');$('#navBookmarks').onclick=()=>setWorkspaceView('bookmarks');
