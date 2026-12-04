@@ -1,0 +1,24 @@
+<section id="management-templates" data-management-panel="templates">
+  <div class="management-panel-heading">
+    <h2>公共模板</h2>
+    <button id="createPublicTemplate" class="management-primary" type="button"><cgo-icon name="add" size="16" aria-hidden="true"></cgo-icon>新建模板</button>
+  </div>
+  <label class="management-search management-search-block"><cgo-icon name="search" size="16" aria-hidden="true"></cgo-icon><input id="publicTemplateSearch" type="search" placeholder="搜索模板" aria-label="搜索公共模板"></label>
+  <noscript><p class="management-muted">开启 JavaScript 后可管理公共模板。</p></noscript>
+    <div id="publicTemplateNotice" class="notice" role="status" aria-live="polite" hidden></div>
+    <div id="publicTemplateList" class="public-template-list" aria-live="polite"><p class="public-template-loading">正在读取模板…</p></div>
+
+<dialog id="publicTemplateEditor" class="public-template-dialog" aria-labelledby="publicTemplateDialogTitle">
+  <form id="publicTemplateForm" class="public-template-dialog-body">
+    <header class="public-template-dialog-header"><div><h2 id="publicTemplateDialogTitle">新建模板</h2></div><button class="public-template-close" type="button" data-close-editor aria-label="关闭">关闭</button></header>
+    <label>模板名称<input id="publicTemplateName" name="name" maxlength="80" required autocomplete="off" placeholder="例如：文章润色"></label>
+    <label>模板正文<textarea id="publicTemplateContent" name="content" maxlength="20000" rows="11" required placeholder="输入模板内容"></textarea><small class="public-template-help">最多 20,000 字。用户可编辑后再发送。</small></label>
+    <p id="publicTemplateFormError" class="public-template-form-error" role="alert" hidden></p>
+    <footer class="public-template-form-actions"><button class="secondary" type="button" data-close-editor>取消</button><button id="savePublicTemplate" class="primary" type="submit">保存模板</button></footer>
+  </form>
+</dialog>
+
+<dialog id="publicTemplateDeleteDialog" class="public-template-dialog public-template-confirm" aria-labelledby="publicTemplateDeleteTitle">
+  <div class="public-template-dialog-body"><header class="public-template-dialog-header"><div><h2 id="publicTemplateDeleteTitle">删除模板？</h2></div><button class="public-template-close" type="button" data-close-delete aria-label="关闭">关闭</button></header><p id="publicTemplateDeleteCopy" class="public-template-delete-copy"></p><p id="publicTemplateDeleteError" class="public-template-form-error" role="alert" hidden></p><footer class="public-template-form-actions"><button class="secondary" type="button" data-close-delete>取消</button><button id="confirmPublicTemplateDelete" class="danger-button" type="button">删除模板</button></footer></div>
+</dialog>
+</section>

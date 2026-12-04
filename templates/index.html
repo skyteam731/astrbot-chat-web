@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% import 'management_window.html' as management with context %}
 {% macro icon(name) -%}
   {% set cgo_name = {'compose':'edit','template':'file','sidebar':'view-list','model':'layer','file':'link','arrow':'arrow-up','more':'menu','exit':'logout'}.get(name, name) -%}
   <span class="chat-icon" aria-hidden="true"><cgo-icon name="{{ cgo_name }}" size="18" color-mode="mono"></cgo-icon><svg class="ui-icon" viewBox="0 0 24 24"><use href="#icon-{{ name }}"/></svg></span>
@@ -6,6 +7,7 @@
 {% block head %}
 <link id="cgo-clr-style" rel="stylesheet" href="{{ url_for('static', filename='vendor/cgo-ui/2.2.2/cgo_clr.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='chat-ui.css', v='cgo4') }}">
+{% if user.is_admin %}{{ management.head_styles() }}{% endif %}
 <script type="module" src="{{ url_for('static', filename='vendor/cgo-ui/2.2.2/cgo-ui.js') }}"></script>
 {% endblock %}
 {% block body %}
@@ -48,7 +50,7 @@
     </div>
     <div id="chatList" class="chat-list"></div>
     <div class="side-bottom">
-      {% if user.is_admin %}<a href="{{ url_for('public_template_admin' if studio_login else 'admin') }}" class="settings-link">{{ icon('settings') }}{{ '公共模板' if studio_login else '账号管理' }}</a>{% endif %}
+      {% if user.is_admin %}<a href="{{ url_for('public_template_admin' if studio_login else 'admin') }}" class="settings-link" data-open-management="{{ 'templates' if studio_login else 'members' }}">{{ icon('settings') }}管理</a>{% endif %}
       <div class="user-row">
         <a class="profile-link" href="{{ url_for('profile') }}" title="个人资料" aria-label="个人资料，{{ user.real_name or user.username }}">
           <cgo-avatar size="32" glass-mode="flat" name="{{ user.real_name or user.username }}" aria-hidden="true"></cgo-avatar><span class="avatar" aria-hidden="true">{{ (user.real_name or user.username)[:1]|upper }}</span>
@@ -139,7 +141,18 @@
     <button id="dialogClose" class="float-trigger" type="button" aria-label="关闭对话框" data-cgo-action="info" data-cgo-glyph="close">关闭</button>
   </header><div id="dialogBody" class="dialog-body"></div><div id="dialogNotice" role="status" hidden></div></div>
 </dialog>
+{% if user.is_admin %}
+<dialog id="managementDialog" class="management-dialog" aria-labelledby="managementTitle">
+  <div class="management-window" data-management-window data-management-initial="{{ 'templates' if studio_login else 'members' }}" data-management-url="{{ url_for('public_template_admin' if studio_login else 'admin') }}">
+    {{ management.chrome('templates' if studio_login else 'members', true, not studio_login) }}
+    <div class="management-scroll">
+      <p class="management-feedback" data-management-feedback role="status" hidden></p>
+      <div data-management-content></div>
+    </div>
+  </div>
+</dialog>
+{% endif %}
 <script src="{{ url_for('static', filename='vendor/markdown-it/markdown-it.min.js', v='15.0.3') }}"></script><script src="{{ url_for('static', filename='vendor/dompurify/purify.min.js', v='3.4.18') }}"></script><script src="{{ url_for('static', filename='vendor/katex/katex.min.js', v='0.19.1') }}"></script><script src="{{ url_for('static', filename='app.js', v='math1') }}"></script>
-<script src="{{ url_for('static', filename='workspace.js', v='cgo3') }}"></script>
+<script src="{{ url_for('static', filename='workspace.js', v='manage1') }}"></script>
 <script src="{{ url_for('static', filename='chat-ui.js', v='cgo3') }}" defer></script>
 {% endblock %}

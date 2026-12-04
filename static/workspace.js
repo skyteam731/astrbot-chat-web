@@ -119,7 +119,7 @@ function renderTemplateManager(preferredGroup, initialQuery = '') {
     <div class="template-toolbar">
       <label class="search-box"><input id="templateSearch" type="search" placeholder="搜索模板名称和内容" aria-label="搜索模板名称和内容" enterkeyhint="search"></label>
       <button id="newTemplate" class="secondary" type="button">新建个人模板</button>
-      ${canManagePublicTemplates ? '<a href="/admin/templates" class="secondary" target="_blank" rel="noopener">管理公共模板</a>' : ''}
+      ${canManagePublicTemplates ? '<a href="/admin/templates" class="secondary" data-open-management="templates">管理公共模板</a>' : ''}
     </div>
     <div id="templateGroups" class="template-groups" role="group" aria-label="模板分类"></div>
     <div class="template-columns">${groups.map(group => `<section><h3>${group.title}模板</h3><div id="${group.id}" class="template-list"></div></section>`).join('')}</div>
