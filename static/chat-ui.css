@@ -25,7 +25,7 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
-.sidebar { width: 264px; padding: 17px 13px 12px; }
+.sidebar { padding: 17px 13px 12px; }
 .side-brand { margin-bottom: 20px; padding-inline: 5px; }
 .workspace-nav { margin: 10px 0; gap: 4px; }
 .history-heading { padding: 12px 3px 0; border-top: 1px solid var(--line); }
@@ -285,12 +285,37 @@
 .dialog-header { background: var(--float-tint); }
 @media (hover: hover) and (pointer: fine) {
   .float-trigger:hover:not(:disabled) { background: var(--accent-soft); box-shadow: var(--float-shadow); }
-  .float-trigger.model-trigger:hover:not(:disabled) { background: var(--accent); }
+  .float-trigger.model-trigger {
+    --cgo-subtle-hover: #1b6f92;
+  }
+  .float-trigger.model-trigger:hover:not(:disabled) {
+    background: var(--cgo-subtle-hover);
+  }
   :is(.chat-menu-option, .model-options, .chat-menu-items) > button:hover:not(:disabled) { background: var(--accent-soft); }
   .chat-component-button:has(> button:hover:not(:disabled)) > cgo-button { box-shadow: var(--float-shadow); }
 }
 @media (min-width: 901px) {
-  .sidebar { margin: 12px 0 12px 12px; }
+  .shell {
+    --sidebar-width: 264px;
+    --sidebar-inset: 12px;
+    display: grid;
+    grid-template-columns: calc(var(--sidebar-width) + var(--sidebar-inset)) minmax(0, 1fr);
+    transition: grid-template-columns 230ms var(--ease-out);
+  }
+  .sidebar {
+    position: relative;
+    z-index: 1;
+    width: var(--sidebar-width);
+    margin: var(--sidebar-inset) 0 var(--sidebar-inset) var(--sidebar-inset);
+    transition: transform 230ms var(--ease-out), opacity 200ms ease;
+  }
+  .sidebar-collapsed .shell { grid-template-columns: 0px minmax(0, 1fr); }
+  .sidebar-collapsed .sidebar {
+    display: flex;
+    transform: translateX(calc(-100% - 2 * var(--sidebar-inset)));
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 @media (max-width: 900px) {
   .sidebar { background: var(--surface); }
@@ -336,7 +361,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .chat-float-menu { --dur-fast: 0ms; --dur-micro: 0ms; }
-  .float-trigger, .chat-component-button > cgo-button { transition: none; }
+  .shell, .sidebar, .float-trigger, .chat-component-button > cgo-button { transition: none; }
   .float-trigger:active:not(:disabled), .chat-menu-option > button:active:not(:disabled), .chat-component-button:has(> button:active:not(:disabled)) > cgo-button { transform: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
