@@ -6,7 +6,7 @@
 {%- endmacro %}
 {% block head %}
 <link id="cgo-clr-style" rel="stylesheet" href="{{ url_for('static', filename='vendor/cgo-ui/2.2.2/cgo_clr.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='chat-ui.css', v='cgo4') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='chat-ui.css', v='pages1') }}">
 {% if user.is_admin %}{{ management.head_styles() }}{% endif %}
 <script type="module" src="{{ url_for('static', filename='vendor/cgo-ui/2.2.2/cgo-ui.js') }}"></script>
 {% endblock %}
@@ -131,6 +131,7 @@
     <section id="workspaceMain" class="workspace-main" hidden>
       <div id="bookmarksPage" class="workspace-page" hidden>
         <header class="workspace-page-header"><h1>收藏与笔记</h1><label class="search-box">{{ icon('search') }}<input id="bookmarkPageSearch" aria-label="搜索收藏" type="search" placeholder="搜索收藏" enterkeyhint="search"></label></header>
+        <p id="bookmarkStatus" class="bookmark-status" role="status"></p>
         <div id="bookmarkResults" class="bookmark-grid"></div>
       </div>
     </section>
@@ -153,6 +154,6 @@
 </dialog>
 {% endif %}
 <script src="{{ url_for('static', filename='vendor/markdown-it/markdown-it.min.js', v='15.0.3') }}"></script><script src="{{ url_for('static', filename='vendor/dompurify/purify.min.js', v='3.4.18') }}"></script><script src="{{ url_for('static', filename='vendor/katex/katex.min.js', v='0.19.1') }}"></script><script src="{{ url_for('static', filename='app.js', v='math1') }}"></script>
-<script src="{{ url_for('static', filename='workspace.js', v='manage1') }}"></script>
+<script src="{{ url_for('static', filename='workspace.js', v='pages1') }}"></script>
 <script src="{{ url_for('static', filename='chat-ui.js', v='cgo3') }}" defer></script>
 {% endblock %}

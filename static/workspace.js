@@ -48,9 +48,17 @@ $('#dialogClose').onclick = closeDialog;
 workspaceDialog.addEventListener('click', event => { if (event.target === workspaceDialog) closeDialog(); });
 workspaceDialog.addEventListener('close', () => { if(workspaceDialog.open)return; dialogBody.replaceChildren(); if (dialogOpener?.isConnected) dialogOpener.focus({preventScroll:true}); dialogOpener = null; });
 
+let bookmarkRequest = 0;
 async function loadBookmarks() {
-  bookmarkCache = await api(`/api/bookmarks?q=${encodeURIComponent($('#bookmarkPageSearch').value)}`);
-  $('#bookmarkCount').textContent = bookmarkCache.length ? String(bookmarkCache.length) : '';
+  const request = ++bookmarkRequest;
+  const query = $('#bookmarkPageSearch').value.trim();
+  const results = await api(`/api/bookmarks?q=${encodeURIComponent(query)}`);
+  if (request !== bookmarkRequest) return;
+  bookmarkCache = results;
+  if (!query) $('#bookmarkCount').textContent = results.length || '';
+  $('#bookmarkStatus').textContent = query
+    ? (results.length ? `找到 ${results.length} 条收藏` : '没有匹配的收藏')
+    : (results.length ? '' : '还没有收藏的回答');
   renderBookmarks();
 }
 function addBookmarkAction(article, bookmarkId) {
@@ -74,7 +82,6 @@ function addBookmarkAction(article, bookmarkId) {
 window.addBookmarkAction=addBookmarkAction;
 function renderBookmarks() {
   const target=$('#bookmarkResults');target.replaceChildren();
-  if(!bookmarkCache.length){const empty=document.createElement('p');empty.className='empty-history';empty.textContent=$('#bookmarkPageSearch').value.trim()?'没有匹配的收藏':'还没有收藏的回答';target.append(empty);return;}
   for(const bookmark of bookmarkCache){
     const card=document.createElement('article');card.className='bookmark-card';
     const content=document.createElement('div');content.className='bookmark-content';
@@ -86,7 +93,29 @@ function renderBookmarks() {
     const date=document.createElement('time');date.textContent=bookmark.created_at?new Date(bookmark.created_at).toLocaleString('zh-CN',{dateStyle:'short',timeStyle:'short'}):'';meta.append(source,date);
     const note=document.createElement('textarea');note.className='bookmark-note';note.rows=2;note.maxLength=10000;note.placeholder='添加备注…';note.value=bookmark.note||'';note.setAttribute('aria-label','收藏备注');
     const save=document.createElement('button');save.type='button';save.className='small-button bookmark-save';save.textContent='保存备注';
-    save.onclick=async()=>{try{await api(`/api/bookmarks/${bookmark.id}`,{method:'PATCH',body:JSON.stringify({note:note.value})});bookmark.note=note.value;save.textContent='已保存';setTimeout(()=>save.textContent='保存备注',1400);}catch(error){notify(error.message);}};
+    let saving = false;
+    function updateSaveState() {
+      save.disabled = saving || note.value === (bookmark.note || '');
+      save.textContent = saving ? '保存中…' : '保存备注';
+    }
+    note.addEventListener('input', updateSaveState);
+    updateSaveState();
+    save.onclick = async () => {
+      if (save.disabled) return;
+      const value = note.value;
+      saving = true;
+      updateSaveState();
+      try {
+        await api(`/api/bookmarks/${bookmark.id}`, {method:'PATCH', body:JSON.stringify({note:value})});
+        bookmark.note = value;
+        notify('备注已保存');
+      } catch (error) {
+        notify(error.message);
+      } finally {
+        saving = false;
+        updateSaveState();
+      }
+    };
     const remove=document.createElement('button');remove.type='button';remove.className='quiet-icon bookmark-remove';remove.textContent='×';remove.title='取消收藏';remove.setAttribute('aria-label','取消收藏');
     remove.onclick=async()=>{try{await api(`/api/bookmarks/${bookmark.id}`,{method:'DELETE'});for(const a of messagesEl.querySelectorAll('.message.assistant'))if(Number(a.dataset.messageId)===bookmark.message_id){a.dataset.bookmarkId='';const btn=a.querySelector('.bookmark-action');if(btn){btn.textContent='收藏';btn.setAttribute('aria-pressed','false');}}await loadBookmarks();notify('已取消收藏');}catch(error){notify(error.message);}};
     card.append(content,meta,note,save,remove);target.append(card);
