@@ -1,0 +1,42 @@
+<section id="management-members" data-management-panel="members">
+  <div class="management-panel-heading"><h2>成员 <span class="management-count">{{ users|length }}</span></h2>
+    <label class="management-search"><cgo-icon name="search" size="16" aria-hidden="true"></cgo-icon><input type="search" aria-label="搜索成员" placeholder="搜索成员" data-member-search></label>
+  </div>
+  <details class="management-group management-create" data-create-member>
+    <summary>创建账号</summary>
+    <form method="post" action="{{ url_for('add_user') }}" data-management-form>
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <label>登录名<input name="username" pattern="[A-Za-z0-9_.\x2d]{3,32}" placeholder="3–32 位字母、数字或 . _ -" required autocapitalize="none" spellcheck="false"></label>
+      <label>显示姓名<input name="real_name" maxlength="40" placeholder="选填"></label>
+      <label>初始密码<input name="password" type="password" minlength="12" required autocomplete="new-password" placeholder="至少 12 位"></label>
+      <label class="management-check"><input name="is_admin" type="checkbox" value="1">管理员权限</label>
+      <div class="management-form-actions"><button class="management-primary" type="submit">创建账号</button></div>
+    </form>
+  </details>
+  <div class="management-group management-records">
+    {% for item in users %}
+    <details class="management-record" data-member-record data-management-member="{{ item.id }}">
+      <summary>
+        <span class="management-avatar" aria-hidden="true">{{ (item.real_name or item.username)[:1]|upper }}</span>
+        <span class="management-identity"><b>{{ item.real_name or item.username }}</b><small>@{{ item.username }}</small></span>
+        {% if item.is_admin %}<span class="management-badge">管理员</span>{% endif %}
+        <span class="management-status" {% if not item.is_active %}data-inactive{% endif %}>{{ '可登录' if item.is_active else '已停用' }}</span>
+      </summary>
+      <form method="post" action="{{ url_for('update_user', user_id=item.id) }}" data-management-form>
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <label>登录名<input name="username" value="{{ item.username }}" pattern="[A-Za-z0-9_.\x2d]{3,32}" required autocapitalize="none" spellcheck="false"></label>
+        <label>显示姓名<input name="real_name" value="{{ item.real_name or '' }}" maxlength="40"></label>
+        <div class="management-checks">
+          <label class="management-check"><input name="is_admin" type="checkbox" value="1" {% if item.is_admin %}checked{% endif %}>管理员权限</label>
+          <label class="management-check"><input name="is_active" type="checkbox" value="1" {% if item.is_active %}checked{% endif %}>允许登录</label>
+        </div>
+        <div class="management-form-actions">
+          <a class="management-button" href="#management-reset-{{ item.id }}" data-management-reset="{{ item.id }}">重设密码</a>
+          <button class="management-primary" type="submit">保存账号</button>
+        </div>
+      </form>
+    </details>
+    {% endfor %}
+    <p class="management-empty" data-member-empty {% if users %}hidden{% endif %}>没有匹配的成员</p>
+  </div>
+</section>
