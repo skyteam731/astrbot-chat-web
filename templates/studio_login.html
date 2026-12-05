@@ -1,7 +1,9 @@
 {% extends 'base.html' %}
-{% block body %}
+{% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='studio-login.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='chat-entry.css', v='desk1') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='chat-entry.css', v='auth1') }}">
+{% endblock %}
+{% block body %}
 <main class="login-wrap">
   <section class="login-card studio-signin" aria-labelledby="loginTitle">
     <a class="account-brand" href="{{ url_for('login') }}" aria-label="请输入文本工作室">

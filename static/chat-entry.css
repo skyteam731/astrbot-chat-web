@@ -1,124 +1,104 @@
-/* Shared sign-in and account-linking surface. */
-.login-wrap {
-  --account-ink: #171b24;
-  --account-sub: #626b79;
-  --account-muted: #737c89;
-  --account-line: #e1e4e9;
-  --account-line-strong: #d4d9e1;
-  --account-blue: #245bcf;
-  --account-blue-hover: #1d4fb8;
-  --account-glass: #fff;
-  --account-white: #f7f8fa;
-  --account-shadow: 0 12px 32px rgba(25, 35, 52, .07);
-  --account-radius: 16px;
+/* Shared by Chat and the Studio Keycloak login theme. */
+:is(.login-wrap, #keycloak-bg) {
+  --auth-ink: #143247;
+  --auth-muted: #526676;
+  --auth-edge: #d7e2e8;
+  --auth-accent: #063f5a;
+  --auth-hover: #1b6f92;
+  --auth-ease: cubic-bezier(.2,.75,.25,1);
+  --auth-pad: clamp(22px, 5vw, 32px);
+  --account-blue: var(--auth-accent);
+  --account-blue-hover: var(--auth-hover);
+  color-scheme: light;
+  color: var(--auth-ink);
+  background: #f5f8fa;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+.login-wrap, #keycloak-bg .pf-v5-c-login {
+  display: grid;
+  place-items: safe center;
   min-height: 100vh;
   min-height: 100dvh;
-  height: auto;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
-  background: #f1f2f4;
-  color: var(--account-ink);
+  padding: max(16px, env(safe-area-inset-top)) 14px max(16px, env(safe-area-inset-bottom));
+  box-sizing: border-box;
 }
-
-.login-wrap *, .login-wrap *::before, .login-wrap *::after { box-sizing: border-box; }
-.login-wrap :focus-visible {
-  outline: 3px solid rgba(36, 91, 207, .28);
-  outline-offset: 3px;
-}
-.login-card {
-  width: min(100%, 388px);
-  padding: 28px;
-  border: 1px solid #e5e7eb;
-  border-radius: var(--account-radius);
+.login-wrap { height: 100dvh; overflow: auto; min-height: 0; }
+#keycloak-bg { margin: 0; }
+.login-wrap .login-card, #keycloak-bg .pf-v5-c-login__container {
+  display: block;
+  width: min(100%, 410px);
+  min-width: 0;
+  margin: 0;
+  padding: var(--auth-pad);
+  border: 1px solid var(--auth-edge);
+  border-radius: 17px;
+  box-sizing: border-box;
+  text-align: start;
   background: #fff;
-  box-shadow: var(--account-shadow);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  box-shadow: 0 8px 28px rgb(14 49 68 / 8%), 0 1px 3px rgb(14 49 68 / 5%);
+  animation: auth-arrive 210ms var(--auth-ease) both;
 }
-.account-brand { min-height: 36px; gap: 10px; }
-.account-brand-mark { width: 32px; height: 32px; border-radius: 9px; }
-.account-brand-name { color: #343b46; font-size: 14px; font-weight: 600; letter-spacing: -.015em; }
-.login-intro { margin: 25px 0 20px; }
-.login-intro h1 { font-size: 24px; font-weight: 650; letter-spacing: -.025em; }
-.login-form { gap: 15px; }
-.login-wrap label { gap: 6px; color: #454d59; font-size: 13px; font-weight: 570; }
-.login-wrap input {
-  min-height: 44px;
-  border-color: var(--account-line-strong);
-  border-radius: 9px;
-  background: #fff;
-  color: var(--account-ink);
-  font-size: 16px;
+@keyframes auth-arrive { from { opacity: .65; transform: translateY(6px); } }
+.login-wrap .account-brand, #keycloak-bg #kc-header-wrapper {
+  display: flex; align-items: center; gap: 9px; min-height: 32px;
+  color: var(--auth-ink); font-size: 14px; font-weight: 650; line-height: 1.4;
+  letter-spacing: 0; text-transform: none;
 }
-.login-wrap input::placeholder { color: #737c89; }
-.login-wrap input:focus {
-  border-color: var(--account-blue);
-  background: #fff;
-  box-shadow: 0 0 0 3px rgba(36, 91, 207, .12);
+.login-wrap .account-brand-name { color: inherit; font-size: inherit; }
+.login-wrap .account-brand-mark, #keycloak-bg #kc-header-wrapper::before {
+  width: 32px; height: 32px; border-radius: 9px; flex: none;
 }
-.login-wrap .primary {
-  border-color: var(--account-blue);
-  border-radius: 9px;
-  background: var(--account-blue);
-  box-shadow: none;
+#keycloak-bg #kc-header-wrapper { --pf-v5-global--Color--light-100: var(--auth-ink); }
+#keycloak-bg #kc-header-wrapper::before { content: ""; background: url(studio-mark.svg) center / contain no-repeat; }
+#keycloak-bg #kc-header, #keycloak-bg #kc-header-wrapper { padding: 0; margin: 0; }
+#keycloak-bg .pf-v5-c-login__main { background: transparent; color: inherit; box-shadow: none; }
+.login-wrap .login-intro, #keycloak-bg .pf-v5-c-login__main-header {
+  padding: 0; margin: 24px 0 20px; border-top: 0;
 }
-.login-wrap .primary:hover { background: var(--account-blue-hover); }
-.login-submit { min-height: 46px !important; margin-top: 1px; font-size: 14px !important; font-weight: 600 !important; }
-.studio-login-alternative {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-top: 10px;
-  border-color: var(--account-line-strong);
-  border-radius: 9px;
-  color: var(--account-blue);
-  font-size: 14px;
-  font-weight: 600;
+.login-wrap .login-intro h1, #keycloak-bg #kc-page-title {
+  margin: 0; font-family: inherit; font-size: 24px; font-weight: 650;
+  line-height: 1.35; letter-spacing: -.025em; color: var(--auth-ink);
 }
-.studio-login-alternative:hover { border-color: #b9c7e2; background: #f6f8fc; }
-.login-wrap .notice, .login-wrap .error {
-  border-radius: 9px;
-  background: #f7f8fa;
-  color: #414a57;
-  overflow-wrap: anywhere;
+#keycloak-bg .pf-v5-c-login__main-body, #keycloak-bg .pf-v5-c-login__main-footer { padding: 0; }
+#keycloak-bg .pf-v5-c-login__main-footer:empty { display: none; }
+.login-wrap .login-form, #keycloak-bg .pf-v5-c-form { gap: 15px; }
+.login-wrap label, #keycloak-bg .pf-v5-c-form__label-text { color: var(--auth-ink); font-size: 14px; font-weight: 580; }
+.login-wrap .login-form input:not([type=hidden]), #keycloak-bg .pf-v5-c-form-control {
+  min-height: 44px; border: 1px solid #a6bac5; border-radius: 8px;
+  background: #fff; color: var(--auth-ink); font-size: 16px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
-.login-wrap .error { border-color: #ead0ce; background: #fff5f3; color: #773b39; }
-.entry-description { margin: -4px 0 20px; color: #555e6b; font-size: 14px; line-height: 1.55; }
-.studio-signin { text-align: left; }
-.studio-signin .login-intro { margin-bottom: 18px; }
-.studio-signin-link {
-  width: 100%;
-  min-height: 46px;
-  display: inline-grid;
-  place-items: center;
-  margin-top: 0;
-  padding: 10px 14px;
-  border: 1px solid var(--account-blue);
-  border-radius: 9px;
-  background: var(--account-blue);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 600;
-  transition: background-color .15s ease, border-color .15s ease;
+#keycloak-bg .pf-v5-c-form-control input { min-height: 42px; color: var(--auth-ink); font-size: 16px; }
+#keycloak-bg .pf-v5-c-form-control::before, #keycloak-bg .pf-v5-c-form-control::after { display: none; }
+#keycloak-bg .pf-v5-c-form-control:has([aria-invalid=true]) { border-color: #aa3441; }
+.login-wrap .login-form input:focus, #keycloak-bg .pf-v5-c-form-control:focus-within {
+  border-color: var(--auth-accent); outline: 2px solid var(--auth-accent); outline-offset: 1px;
 }
-.studio-signin-link:hover { border-color: var(--account-blue-hover); background: var(--account-blue-hover); }
-.studio-signin-link:active { transform: none; }
-.studio-signin-link[aria-busy="true"] .studio-signin-label { opacity: 0; }
-.studio-signin-spinner { border-color: rgba(255,255,255,.45); border-top-color: #fff; }
-.studio-signin-wash { background: #f1f2f4; }
-
-@media (max-width: 380px) {
-  .login-wrap { padding-right: 12px; padding-left: 12px; }
-  .login-card { padding: 23px 19px; border-radius: 14px; }
+#keycloak-bg .pf-v5-c-input-group { column-gap: 4px; }
+#keycloak-bg .pf-v5-c-button.pf-m-control { min-height: 44px; min-width: 44px; border-radius: 8px; color: var(--auth-accent); background: #edf3f6; }
+.login-wrap :is(.primary, .studio-signin-link), #keycloak-bg .pf-v5-c-button.pf-m-primary {
+  display: inline-grid; place-items: center; position: relative; width: 100%;
+  min-height: 46px; margin: 0; padding: 10px 14px; border: 0; border-radius: 8px;
+  background: var(--auth-accent); color: white; box-shadow: none;
+  font: inherit; font-size: 14px; font-weight: 640; text-decoration: none;
+  transition: transform 120ms var(--auth-ease), background-color 140ms ease;
 }
-
-@media (prefers-reduced-transparency: reduce) {
-  .login-card { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+#keycloak-bg .pf-v5-c-button::after { border: 0; }
+.login-wrap .studio-login-alternative {
+  display: flex; align-items: center; justify-content: center; min-height: 44px;
+  margin-top: 10px; border: 1px solid var(--auth-edge); border-radius: 8px; color: var(--auth-accent); background: #edf3f6;
 }
-
+@media (hover: hover) and (pointer: fine) {
+  .login-wrap :is(.primary,.studio-signin-link):hover, #keycloak-bg .pf-v5-c-button.pf-m-primary:hover { background: var(--auth-hover); }
+  .login-wrap .studio-login-alternative:hover { background: #deebf2; }
+}
+.login-wrap :is(.primary,.studio-signin-link,.studio-login-alternative):active,
+#keycloak-bg .pf-v5-c-button:active { transform: scale(.98); }
+:is(.login-wrap,#keycloak-bg) :is(a,button):focus-visible { outline: 2px solid var(--auth-accent); outline-offset: 3px; }
+.entry-description { margin: -6px 0 18px; color: var(--auth-muted); font-size: 14px; }
+.login-wrap .error { color: #822d38; background: #fff0f1; }
+.studio-signin-wash { background: #edf3f6; }
 @media (prefers-reduced-motion: reduce) {
-  .studio-signin-link { transition: none; }
+  :is(.login-wrap,#keycloak-bg) *, :is(.login-wrap,#keycloak-bg) *::after { animation: none !important; transition: none !important; }
+  .login-wrap :is(.primary,.studio-signin-link,.studio-login-alternative):active, #keycloak-bg .pf-v5-c-button:active { transform: none; }
 }
