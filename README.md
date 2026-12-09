@@ -16,4 +16,6 @@ The app remains Flask + SQLite with browser JavaScript. `workspace.py` registers
 
 Install `requirements.txt`, then run `python -m unittest discover -s tests -v`. Checks use temporary databases and mocked upstream responses; they do not contact production.
 
-For deployment, include `app.py`, `workspace.py`, `requirements.txt`, `templates/` and `static/`. Keep the existing environment file, database and virtual environment.
+For deployment, include `app.py`, `workspace.py`, `studio_auth.py`, `requirements.txt`, `templates/` and `static/`. The `deploy/keycloak/build-theme.sh` helper builds the shared Insetext login theme assets for Keycloak.
+
+Keep secrets in environment variables, and keep the production database and virtual environment outside source control. Before upgrading an existing installation, back up its database and application directory.

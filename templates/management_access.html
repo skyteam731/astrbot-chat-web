@@ -1,0 +1,38 @@
+<section id="management-access" data-management-panel="access">
+  <div class="management-panel-heading"><h2>登录与权限</h2></div>
+  {% if studio_login %}
+    <div class="management-group management-preference">
+      <cgo-icon name="lock" size="19" color-mode="mono" aria-hidden="true"></cgo-icon>
+      <div><b>工作室统一登录</b><small>成员权限由工作室分配，密码在统一账号中管理。</small></div>
+      <a class="management-button" href="{{ url_for('profile') }}">打开账号设置</a>
+    </div>
+  {% else %}
+    <div class="management-group management-preference">
+      <cgo-icon name="lock" size="19" color-mode="mono" aria-hidden="true"></cgo-icon>
+      <div><b>我的账号</b><small>修改个人密码和显示姓名。</small></div>
+      <a class="management-button" href="{{ url_for('profile') }}">个人资料</a>
+    </div>
+    <div class="management-section-heading">
+      <h3>重设成员密码</h3><p>重设后，该成员的现有登录会话将失效。</p>
+    </div>
+    <label class="management-search management-search-block"><cgo-icon name="search" size="16" aria-hidden="true"></cgo-icon><input type="search" aria-label="搜索要重设密码的成员" placeholder="搜索成员" data-member-search></label>
+    <div class="management-group management-records">
+      {% for item in users %}
+      <details id="management-reset-{{ item.id }}" class="management-record" data-member-record data-reset-member="{{ item.id }}">
+        <summary>
+          <span class="management-avatar" aria-hidden="true">{{ (item.real_name or item.username)[:1]|upper }}</span>
+          <span class="management-identity"><b>{{ item.real_name or item.username }}</b><small>@{{ item.username }}</small></span>
+          <span class="management-muted">重设密码</span>
+        </summary>
+        <form method="post" action="{{ url_for('reset_user_password', user_id=item.id) }}" data-management-form>
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <label>新密码<input name="password" type="password" minlength="12" required autocomplete="new-password"></label>
+          <label>确认新密码<input name="confirm_password" type="password" minlength="12" required autocomplete="new-password"></label>
+          <div class="management-form-actions"><button class="management-primary" type="submit">重设密码</button></div>
+        </form>
+      </details>
+      {% endfor %}
+      <p class="management-empty" data-member-empty {% if users %}hidden{% endif %}>没有匹配的成员</p>
+    </div>
+  {% endif %}
+</section>

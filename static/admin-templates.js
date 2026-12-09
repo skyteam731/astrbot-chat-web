@@ -1,10 +1,10 @@
-(() => {
-  const list = document.querySelector('#publicTemplateList');
-  const search = document.querySelector('#publicTemplateSearch');
-  const pageNotice = document.querySelector('#publicTemplateNotice');
-  const editor = document.querySelector('#publicTemplateEditor');
-  const editorForm = document.querySelector('#publicTemplateForm');
-  const deleteDialog = document.querySelector('#publicTemplateDeleteDialog');
+export function mountPublicTemplates(root) {
+  const list = root.querySelector('#publicTemplateList');
+  const search = root.querySelector('#publicTemplateSearch');
+  const pageNotice = root.querySelector('#publicTemplateNotice');
+  const editor = root.querySelector('#publicTemplateEditor');
+  const editorForm = root.querySelector('#publicTemplateForm');
+  const deleteDialog = root.querySelector('#publicTemplateDeleteDialog');
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
   const items = new Map();
   let editingId = null;
@@ -13,7 +13,7 @@
   let requestRevision = 0;
   let searchTimer = null;
 
-  const byId = id => document.getElementById(id);
+  const byId = id => root.querySelector('#' + id);
   function showNotice(message, kind = 'notice') {
     pageNotice.textContent = message;
     pageNotice.className = kind;
@@ -92,10 +92,11 @@
     top.className = 'public-template-card-top';
     const heading = document.createElement('div');
     heading.className = 'public-template-card-heading';
-    const icon = document.createElement('span');
+    const icon = document.createElement('cgo-icon');
     icon.className = 'public-template-card-icon';
     icon.setAttribute('aria-hidden', 'true');
-    icon.textContent = '▤';
+    icon.setAttribute('name', 'file');
+    icon.setAttribute('size', '17');
     const name = document.createElement('h2');
     name.textContent = item.name || '未命名模板';
     heading.append(icon, name);
@@ -169,7 +170,7 @@
     byId('publicTemplateDeleteCopy').textContent = `将删除“${item.name || '未命名模板'}”。此操作无法撤销。`;
     deleteError('');
     if (!deleteDialog.open) deleteDialog.showModal();
-    requestAnimationFrame(() => byId('confirmPublicTemplateDelete').focus());
+    requestAnimationFrame(() => byId('confirmPublicTemplateDelete').previousElementSibling.focus());
   }
   function closeDelete() {
     if (deleteDialog.open) deleteDialog.close();
@@ -229,8 +230,8 @@
     }
   });
   byId('createPublicTemplate').addEventListener('click', event => openEditor(null, event.currentTarget));
-  document.querySelectorAll('[data-close-editor]').forEach(button => button.addEventListener('click', closeEditor));
-  document.querySelectorAll('[data-close-delete]').forEach(button => button.addEventListener('click', closeDelete));
+  root.querySelectorAll('[data-close-editor]').forEach(button => button.addEventListener('click', closeEditor));
+  root.querySelectorAll('[data-close-delete]').forEach(button => button.addEventListener('click', closeDelete));
   editor.addEventListener('close', () => { if (opener?.isConnected) opener.focus(); editingId = null; });
   deleteDialog.addEventListener('close', () => { if (opener?.isConnected) opener.focus(); deletingId = null; });
   editor.addEventListener('click', event => { if (event.target === editor) closeEditor(); });
@@ -240,4 +241,4 @@
     searchTimer = setTimeout(loadTemplates, 180);
   });
   loadTemplates();
-})();
+}

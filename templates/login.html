@@ -1,4 +1,7 @@
 {% extends 'base.html' %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='chat-entry.css', v='auth1') }}">
+{% endblock %}
 {% block body %}
 <main class="login-wrap">
   <section class="login-card" aria-labelledby="loginTitle">
@@ -20,6 +23,9 @@
       <label>密码<input name="password" type="password" required autocomplete="current-password"></label>
       <button class="primary full login-submit" type="submit">登录</button>
     </form>
+    {% if studio_oidc_enabled %}
+    <a class="studio-login-alternative" href="{{ url_for('studio_auth.studio_login', next=request.args.get('next')) }}">通过请输入文本工作室登录</a>
+    {% endif %}
   </section>
 </main>
 {% endblock %}

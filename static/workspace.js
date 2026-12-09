@@ -16,7 +16,7 @@ function setWorkspaceView(view) {
     else button.removeAttribute('aria-current');
   }
   $('#chatSurface').hidden = view !== 'chats';
-  $('#chatList').hidden=view!=='chats';$('#chatMenu').open=false;$('#chatMenu').hidden=view!=='chats'||!activeChat;
+  $('#chatList').hidden=view!=='chats';$('#workspaceMenu').open=false;$('#chatMenu').hidden=view!=='chats'||!activeChat;
   document.querySelector('.history-heading').hidden=view!=='chats';$('#chatArchiveFilter').hidden=view!=='chats';
   $('#workspaceMain').hidden=view==='chats';$('#bookmarksPage').hidden=view!=='bookmarks';
   $('#conversation').hidden=view!=='chats';$('#composer').hidden=view!=='chats';
@@ -27,7 +27,7 @@ function setWorkspaceView(view) {
 }
 function openDialog(title, html, opener = document.activeElement) {
   if(!workspaceDialog.open && !dialogOpener?.isConnected)dialogOpener = opener;
-  $('#chatMenu').open=false;
+  $('#workspaceMenu').open=false;
   workspaceDialog.classList.toggle('template-manager',title==='提示模板');
   $('#dialogTitle').textContent = title;
   $('#dialogNotice').hidden = true;
@@ -48,9 +48,17 @@ $('#dialogClose').onclick = closeDialog;
 workspaceDialog.addEventListener('click', event => { if (event.target === workspaceDialog) closeDialog(); });
 workspaceDialog.addEventListener('close', () => { if(workspaceDialog.open)return; dialogBody.replaceChildren(); if (dialogOpener?.isConnected) dialogOpener.focus({preventScroll:true}); dialogOpener = null; });
 
+let bookmarkRequest = 0;
 async function loadBookmarks() {
-  bookmarkCache = await api(`/api/bookmarks?q=${encodeURIComponent($('#bookmarkPageSearch').value)}`);
-  $('#bookmarkCount').textContent = bookmarkCache.length ? String(bookmarkCache.length) : '';
+  const request = ++bookmarkRequest;
+  const query = $('#bookmarkPageSearch').value.trim();
+  const results = await api(`/api/bookmarks?q=${encodeURIComponent(query)}`);
+  if (request !== bookmarkRequest) return;
+  bookmarkCache = results;
+  if (!query) $('#bookmarkCount').textContent = results.length || '';
+  $('#bookmarkStatus').textContent = query
+    ? (results.length ? `找到 ${results.length} 条收藏` : '没有匹配的收藏')
+    : (results.length ? '' : '还没有收藏的回答');
   renderBookmarks();
 }
 function addBookmarkAction(article, bookmarkId) {
@@ -74,7 +82,6 @@ function addBookmarkAction(article, bookmarkId) {
 window.addBookmarkAction=addBookmarkAction;
 function renderBookmarks() {
   const target=$('#bookmarkResults');target.replaceChildren();
-  if(!bookmarkCache.length){const empty=document.createElement('p');empty.className='empty-history';empty.textContent=$('#bookmarkPageSearch').value.trim()?'没有匹配的收藏':'还没有收藏的回答';target.append(empty);return;}
   for(const bookmark of bookmarkCache){
     const card=document.createElement('article');card.className='bookmark-card';
     const content=document.createElement('div');content.className='bookmark-content';
@@ -86,7 +93,29 @@ function renderBookmarks() {
     const date=document.createElement('time');date.textContent=bookmark.created_at?new Date(bookmark.created_at).toLocaleString('zh-CN',{dateStyle:'short',timeStyle:'short'}):'';meta.append(source,date);
     const note=document.createElement('textarea');note.className='bookmark-note';note.rows=2;note.maxLength=10000;note.placeholder='添加备注…';note.value=bookmark.note||'';note.setAttribute('aria-label','收藏备注');
     const save=document.createElement('button');save.type='button';save.className='small-button bookmark-save';save.textContent='保存备注';
-    save.onclick=async()=>{try{await api(`/api/bookmarks/${bookmark.id}`,{method:'PATCH',body:JSON.stringify({note:note.value})});bookmark.note=note.value;save.textContent='已保存';setTimeout(()=>save.textContent='保存备注',1400);}catch(error){notify(error.message);}};
+    let saving = false;
+    function updateSaveState() {
+      save.disabled = saving || note.value === (bookmark.note || '');
+      save.textContent = saving ? '保存中…' : '保存备注';
+    }
+    note.addEventListener('input', updateSaveState);
+    updateSaveState();
+    save.onclick = async () => {
+      if (save.disabled) return;
+      const value = note.value;
+      saving = true;
+      updateSaveState();
+      try {
+        await api(`/api/bookmarks/${bookmark.id}`, {method:'PATCH', body:JSON.stringify({note:value})});
+        bookmark.note = value;
+        notify('备注已保存');
+      } catch (error) {
+        notify(error.message);
+      } finally {
+        saving = false;
+        updateSaveState();
+      }
+    };
     const remove=document.createElement('button');remove.type='button';remove.className='quiet-icon bookmark-remove';remove.textContent='×';remove.title='取消收藏';remove.setAttribute('aria-label','取消收藏');
     remove.onclick=async()=>{try{await api(`/api/bookmarks/${bookmark.id}`,{method:'DELETE'});for(const a of messagesEl.querySelectorAll('.message.assistant'))if(Number(a.dataset.messageId)===bookmark.message_id){a.dataset.bookmarkId='';const btn=a.querySelector('.bookmark-action');if(btn){btn.textContent='收藏';btn.setAttribute('aria-pressed','false');}}await loadBookmarks();notify('已取消收藏');}catch(error){notify(error.message);}};
     card.append(content,meta,note,save,remove);target.append(card);
@@ -114,41 +143,63 @@ function renderTemplateManager(preferredGroup, initialQuery = '') {
     {kind:'private', title:'我的', id:'myTemplates', items:templateCache},
     {kind:'example', title:'示例', id:'exampleTemplates', items:exampleCache},
   ];
-  let selected = groups.find(group => group.kind === preferredGroup) || groups.find(group => group.items.length) || groups[0];
+  let selected = groups.find(group => group.kind === preferredGroup) || null;
   openDialog('提示模板', `
     <div class="template-toolbar">
-      <label class="search-box"><input id="templateSearch" type="search" placeholder="搜索全部模板" aria-label="搜索全部模板" enterkeyhint="search"></label>
+      <label class="search-box"><input id="templateSearch" type="search" placeholder="搜索模板名称和内容" aria-label="搜索模板名称和内容" enterkeyhint="search"></label>
       <button id="newTemplate" class="secondary" type="button">新建个人模板</button>
-      ${canManagePublicTemplates ? '<a href="/admin/templates" class="secondary" target="_blank" rel="noopener">管理公共模板</a>' : ''}
+      ${canManagePublicTemplates ? '<a href="/admin/templates" class="secondary" data-open-management="templates">管理公共模板</a>' : ''}
     </div>
     <div id="templateGroups" class="template-groups" role="group" aria-label="模板分类"></div>
     <div class="template-columns">${groups.map(group => `<section><h3>${group.title}模板</h3><div id="${group.id}" class="template-list"></div></section>`).join('')}</div>
-    <p id="templateEmpty" class="empty-history" hidden></p>`);
+    <p id="templateEmpty" class="empty-history" role="status" hidden></p>`);
   const search = $('#templateSearch');
+  const groupControl = $('#templateGroups');
   search.value = initialQuery;
-  const tabs = groups.map(group => {
-    const button = action(group.title, () => {
-      selected = group;
-      search.value = '';
+  const categories = [null, ...groups];
+  const controls = categories.map(category => {
+    const label = category?.title || '全部';
+    const button = action(label, () => {
+      selected = category;
       renderLists();
     });
-    $('#templateGroups').append(button);
+    groupControl.append(button);
     return button;
   });
+  if (window.customElements) {
+    customElements.whenDefined('cgo-tabs').then(() => {
+      if (!groupControl.isConnected || groupControl.contains(document.activeElement)) return;
+      const tabs = document.createElement('cgo-tabs');
+      tabs.setAttribute('inline', '');
+      tabs.index = categories.indexOf(selected);
+      for (const category of categories) {
+        const tab = document.createElement('cgo-tab');
+        tab.label = category?.title || '全部';
+        tabs.append(tab);
+      }
+      tabs.addEventListener('cgo-tab-change', event => {
+        selected = categories[event.detail.index] ?? null;
+        renderLists();
+      });
+      groupControl.replaceChildren(tabs);
+    });
+  }
   function renderLists() {
     const query = search.value.trim().toLocaleLowerCase();
     let total = 0;
-    groups.forEach((group, index) => {
+    controls.forEach((button, index) => {
+      button.setAttribute('aria-pressed', String(selected === categories[index]));
+    });
+    groups.forEach(group => {
       const list = $('#' + group.id);
       const matches = group.items.filter(item => `${item.name} ${item.content}`.toLocaleLowerCase().includes(query));
-      const visible = query ? matches.length > 0 : selected === group;
-      tabs[index].setAttribute('aria-pressed', String(!query && selected === group));
+      const visible = (!selected || selected === group) && matches.length > 0;
       list.parentElement.hidden = !visible;
-      list.previousElementSibling.hidden = !query;
+      list.previousElementSibling.hidden = Boolean(selected);
       list.replaceChildren();
       if (visible) {
         total += matches.length;
-        for (const item of matches) list.append(templateCard(item, group.kind, () => renderTemplateManager(selected.kind, search.value)));
+        for (const item of matches) list.append(templateCard(item, group.kind, () => renderTemplateManager(selected?.kind, search.value)));
       }
     });
     $('#templateEmpty').hidden = total > 0;
@@ -186,6 +237,7 @@ function previewTemplate(item, back) {
 function insertTemplate(content, replace) {
   const next=replace||!inputEl.value.trim()?content:`${inputEl.value.trimEnd()}\n\n${content}`;
   if(next.length>20000){notify('插入后超过 20,000 字限制，请精简模板或草稿。');return;}
+  if(workspaceMode==='bookmarks')setWorkspaceView('chats');
   inputEl.value=next;resizeInput();inputEl.dispatchEvent(new Event('input',{bubbles:true}));dialogOpener=inputEl;closeDialog();inputEl.focus();inputEl.setSelectionRange(next.length,next.length);notify('已填入草稿');
 }
 $('#navChats').onclick=()=>setWorkspaceView('chats');$('#navBookmarks').onclick=()=>setWorkspaceView('bookmarks');

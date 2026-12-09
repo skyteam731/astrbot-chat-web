@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.4.2
+
+- Add optional Insetext Studio sign-in through OIDC, including safe account linking, linked-only access and a shared Keycloak login theme build helper.
+- Reorganize account administration into focused member, access and shared-template views, with admin password resets and per-account access controls.
+- Refresh the chat, profile, login and management interfaces; improve responsive navigation, template picking and in-page updates.
+- Harden Studio-backed sessions and add migration/deployment guidance while keeping project spaces disabled.
+- Report model wait, rate limiting and reply timeouts. End the browser wait immediately on stop and report whether AstrBot accepted cancellation. Preserve unsent input for retry.
+
 ## v1.4.1
 
 - Refresh the sign-in form when its session validation expires and prevent browsers from caching the sign-in page.

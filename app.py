@@ -4,12 +4,16 @@ import re
 import secrets
 import sqlite3
 import threading
+from time import monotonic
 import uuid
 from datetime import datetime, timezone
 
 import requests
-from flask import Flask, Response, abort, flash, g, get_flashed_messages, jsonify, redirect, render_template, request, session, url_for
+import click
+from flask import Flask, Response, abort, flash, g, get_flashed_messages, jsonify, redirect, render_template, request, session, stream_with_context, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
+from studio_auth import check_studio_session, create_studio_blueprint, create_studio_links_table, link_subject, oidc_settings
+from urllib.parse import urlsplit
 
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("APP_DB", os.path.join(APP_DIR, "data.sqlite3"))
@@ -17,11 +21,26 @@ ASTRBOT_URL = os.environ.get("ASTRBOT_URL", "http://127.0.0.1:6185").rstrip("/")
 ASTRBOT_API_KEY = os.environ.get("ASTRBOT_API_KEY", "")
 APP_SECRET = os.environ.get("APP_SECRET", "")
 BOOTSTRAP_PASSWORD = os.environ.get("BOOTSTRAP_PASSWORD", "")
+STUDIO_LOGIN = os.environ.get("STUDIO_LOGIN") == "1"
+STUDIO_OIDC_ENABLED = STUDIO_LOGIN or os.environ.get("STUDIO_LOGIN") == "optional"
+STUDIO_PORTAL_URL = os.environ.get("STUDIO_PORTAL_URL", "").rstrip("/")
 app = Flask(__name__)
 app.config["PROJECTS_ENABLED"] = False
 app.secret_key = APP_SECRET or secrets.token_hex(32)
 app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_SECURE=True, PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 7)
+if STUDIO_OIDC_ENABLED:
+    if len(APP_SECRET) < 32:
+        raise RuntimeError("Studio login requires a stable APP_SECRET")
+    studio_settings = oidc_settings()
+    if not all(studio_settings.values()) or any(
+        urlsplit(studio_settings[key]).scheme != "https" or not urlsplit(studio_settings[key]).hostname
+        for key in ("issuer", "portal_url", "callback_url")
+    ):
+        raise RuntimeError("Configure Studio OIDC and HTTPS portal endpoints")
+    if STUDIO_LOGIN:
+        app.config.update(SESSION_COOKIE_NAME="studio_chat", PERMANENT_SESSION_LIFETIME=60 * 60 * 8)
+    app.register_blueprint(create_studio_blueprint(lambda: db(), studio_settings, linked_only=not STUDIO_LOGIN))
 db_lock = threading.Lock()
 
 
@@ -136,7 +155,9 @@ def init_db():
     conn.execute("CREATE INDEX IF NOT EXISTS idx_projects_user ON projects(user_id,archived)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_templates_user ON prompt_templates(user_id)")
     count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-    if count == 0 and BOOTSTRAP_PASSWORD:
+    if STUDIO_OIDC_ENABLED:
+        create_studio_links_table(conn)
+    if count == 0 and BOOTSTRAP_PASSWORD and not STUDIO_LOGIN:
         conn.execute("INSERT OR IGNORE INTO users(username,password_hash,is_admin,created_at) VALUES(?,?,1,?)", ("admin", generate_password_hash(BOOTSTRAP_PASSWORD, method="scrypt"), datetime.now(timezone.utc).isoformat()))
     conn.commit()
     conn.close()
@@ -146,7 +167,37 @@ def now():
     return datetime.now(timezone.utc).isoformat()
 
 
+@app.cli.command("bind-studio-account")
+@click.argument("local_id", type=int)
+@click.argument("subject")
+def bind_studio_account(local_id, subject):
+    issuer = os.environ.get("STUDIO_OIDC_ISSUER", "").rstrip("/")
+    if not STUDIO_OIDC_ENABLED or not issuer:
+        raise click.ClickException("Configure Studio login with a verified issuer first.")
+    conn = db()
+    with conn:
+        conn.execute("BEGIN IMMEDIATE")
+        existing = conn.execute(
+            "SELECT local_id FROM studio_links WHERE issuer=? AND subject=?", (issuer, subject)
+        ).fetchone()
+        if existing and existing["local_id"] == local_id:
+            click.echo("This identity is already linked to the requested chat account.")
+            return
+        try:
+            link_subject(conn, issuer, subject, local_id)
+        except (ValueError, sqlite3.IntegrityError) as exc:
+            raise click.ClickException("The identity or chat account is invalid or already linked.") from exc
+    click.echo("Studio identity linked to the existing chat account.")
+
+
+def studio_session():
+    return STUDIO_LOGIN or (STUDIO_OIDC_ENABLED and bool(session.get("studio_subject")))
+
+
 def current_user():
+    if session.get("studio_subject") and not STUDIO_OIDC_ENABLED:
+        session.clear()
+        return None
     uid = session.get("uid")
     if not uid:
         return None
@@ -154,6 +205,15 @@ def current_user():
     if not row:
         session.clear()
         return None
+    if studio_session():
+        access = check_studio_session(db(), studio_settings)
+        if not row["is_active"] or session.get("session_version") != row["session_version"] or not access:
+            session.clear()
+            return None
+        user = dict(row)
+        user["is_admin"] = bool(access["templates"])
+        user["real_name"] = access["name"] or user["real_name"]
+        return user
     version = session.get("session_version")
     if version is None:
         session["session_version"] = row["session_version"]
@@ -165,6 +225,11 @@ def current_user():
 
 @app.before_request
 def load_user():
+    if studio_session():
+        if request.endpoint in {"add_user", "update_user", "reset_user_password", "toggle_user", "change_password"}:
+            abort(404)
+        if request.method == "POST" and request.endpoint in {"login", "profile", "password"}:
+            abort(405)
     g.user = current_user()
     if "_csrf" not in session:
         session["_csrf"] = secrets.token_urlsafe(32)
@@ -180,14 +245,15 @@ def load_user():
 
 @app.after_request
 def prevent_login_cache(response):
-    if request.endpoint == "login":
+    if request.endpoint == "login" or request.blueprint == "studio_auth" or studio_session() and request.endpoint != "static":
         response.cache_control.no_store = True
     return response
 
 
 @app.context_processor
 def inject_csrf_token():
-    return {"csrf_token": lambda: session.get("_csrf", "")}
+    return {"csrf_token": lambda: session.get("_csrf", ""), "studio_login": studio_session(),
+            "studio_oidc_enabled": STUDIO_OIDC_ENABLED}
 
 
 def login_required(fn):
@@ -228,6 +294,8 @@ def index():
 @app.route("/profile", methods=["GET", "POST"])
 @login_required
 def profile():
+    if studio_session():
+        return redirect(STUDIO_PORTAL_URL + "/account")
     error = None
     if request.method == "POST":
         real_name = request.form.get("real_name", "").strip()
@@ -267,6 +335,8 @@ def change_own_password():
 def login():
     if g.user:
         return redirect(url_for("index"))
+    if STUDIO_LOGIN:
+        return render_template("studio_login.html", next_path=request.args.get("next"))
     error = None
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -284,7 +354,10 @@ def login():
 
 @app.post("/logout")
 def logout():
+    was_studio = studio_session()
     session.clear()
+    if was_studio:
+        return redirect(STUDIO_PORTAL_URL + "/account", code=303)
     return redirect(url_for("login"))
 
 
@@ -510,6 +583,14 @@ def preview_attachment(attachment_id):
         abort(502)
 
 
+def model_reply_error(detail):
+    if re.search(r"\b429\b|rate.limit|RESOURCE_EXHAUSTED", detail, re.IGNORECASE):
+        return "模型服务限流，请稍后重试或切换模型。"
+    if re.search(r"timed out|timeout", detail, re.IGNORECASE):
+        return "模型回复超时，请稍后重试。"
+    return "AstrBot 未能完成回复，请稍后重试。"
+
+
 @app.post("/api/chats/<chat_id>/send")
 @login_required
 def send_message(chat_id):
@@ -550,49 +631,75 @@ def send_message(chat_id):
     payload = {"message": segments, "username": astrbot_username, "session_id": chat_id, "enable_streaming": True, "selected_provider": chat["selected_provider"], "selected_model": chat["selected_model"]}
     headers = {"Authorization": f"Bearer {ASTRBOT_API_KEY}", "Content-Type": "application/json", "Accept": "text/event-stream"}
 
+    uses_studio = studio_session()
+
     def generate():
-        collected = []
+        streamed_parts = []
+        final_answer = None
+        reply_deadline = monotonic() + 70
+        next_access_check = monotonic() + 15
+        yield "data: " + json.dumps({"status": "waiting", "user_message_id": user_message_id}) + "\n\n"
         try:
             if not ASTRBOT_API_KEY:
                 raise RuntimeError("AstrBot API Key 尚未配置")
-            with requests.post(f"{ASTRBOT_URL}/api/v1/chat", headers=headers, json=payload, stream=True, timeout=(10, 300)) as upstream:
+            with requests.post(f"{ASTRBOT_URL}/api/v1/chat", headers=headers, json=payload, stream=True, timeout=(10, 65)) as upstream:
                 if upstream.status_code >= 400:
-                    detail = upstream.text[:1000]
-                    yield "data: " + json.dumps({"error": f"AstrBot 返回 {upstream.status_code}: {detail}"}, ensure_ascii=False) + "\n\n"
+                    error = "模型服务限流，请稍后重试或切换模型。" if upstream.status_code == 429 else f"AstrBot 请求失败（{upstream.status_code}）。"
+                    yield "data: " + json.dumps({"error": error}, ensure_ascii=False) + "\n\n"
                     return
-                streamed_parts = []
-                final_answer = None
+                if upstream.headers.get("Content-Type", "").startswith("application/json"):
+                    result = upstream.json()
+                    detail = str(result.get("message", "")) if isinstance(result, dict) else ""
+                    error = model_reply_error(detail)
+                    yield "data: " + json.dumps({"error": error}, ensure_ascii=False) + "\n\n"
+                    return
                 for line in upstream.iter_lines(decode_unicode=True):
-                    if not line:
-                        continue
-                    if line.startswith("data:"):
-                        raw = line[5:].strip()
-                        if raw == "[DONE]":
-                            continue
-                        try:
-                            event = json.loads(raw)
-                        except (TypeError, json.JSONDecodeError):
-                            continue
-                        event_type = event.get("type") if isinstance(event, dict) else None
-                        if event_type == "plain":
-                            if event.get("chain_type") in ("reasoning", "tool_call", "tool_call_result"):
-                                continue
-                            text = str(event.get("data") or "")
-                            if text:
-                                streamed_parts.append(text)
-                                yield "data: " + json.dumps({"text": text}, ensure_ascii=False) + "\n\n"
-                        elif event_type == "complete":
-                            final_answer = str(event.get("data") or "") or "".join(streamed_parts)
-                            yield "data: " + json.dumps({"final": final_answer}, ensure_ascii=False) + "\n\n"
-                        elif event_type == "error":
-                            detail = str(event.get("data") or "AstrBot 处理失败")
-                            yield "data: " + json.dumps({"error": detail}, ensure_ascii=False) + "\n\n"
+                    if uses_studio and monotonic() >= next_access_check:
+                        if not check_studio_session(db(), studio_settings):
+                            yield 'data: {"error":"聊天访问已失效，请重新登录。"}\n\n'
                             return
-                collected = [final_answer if final_answer is not None else "".join(streamed_parts)]
-        except Exception as exc:
-            yield "data: " + json.dumps({"error": str(exc)}, ensure_ascii=False) + "\n\n"
-            collected = []
-        answer = "".join(collected)
+                        next_access_check = monotonic() + 15
+                    if monotonic() >= reply_deadline:
+                        raise TimeoutError("model reply timed out")
+                    if line and line.startswith(":"):
+                        yield ": heartbeat\n\n"
+                    if not line or not line.startswith("data:"):
+                        continue
+                    raw = line[5:].strip()
+                    if raw == "[DONE]":
+                        break
+                    try:
+                        event = json.loads(raw)
+                    except (TypeError, json.JSONDecodeError):
+                        continue
+                    if not isinstance(event, dict):
+                        continue
+                    event_type = event.get("type")
+                    if event_type == "plain":
+                        if event.get("chain_type") in ("reasoning", "tool_call", "tool_call_result"):
+                            continue
+                        text = str(event.get("data") or "")
+                        if text:
+                            streamed_parts.append(text)
+                            reply_deadline = monotonic() + 70
+                            yield "data: " + json.dumps({"text": text}, ensure_ascii=False) + "\n\n"
+                    elif event_type == "complete":
+                        final_answer = str(event.get("data") or "") or "".join(streamed_parts)
+                        if final_answer:
+                            reply_deadline = monotonic() + 70
+                        yield "data: " + json.dumps({"final": final_answer}, ensure_ascii=False) + "\n\n"
+                    elif event_type == "error":
+                        error = model_reply_error(str(event.get("data") or ""))
+                        yield "data: " + json.dumps({"error": error}, ensure_ascii=False) + "\n\n"
+                        return
+        except (requests.RequestException, TimeoutError, ValueError, RuntimeError) as exc:
+            error = model_reply_error(str(exc))
+            yield "data: " + json.dumps({"error": error}, ensure_ascii=False) + "\n\n"
+            return
+        if uses_studio and not check_studio_session(db(), studio_settings):
+            yield 'data: {"error":"聊天访问已失效，请重新登录。"}\n\n'
+            return
+        answer = final_answer if final_answer is not None else "".join(streamed_parts)
         assistant_message_id = None
         with db_lock:
             with sqlite3.connect(DB_PATH, timeout=30) as conn:
@@ -602,7 +709,8 @@ def send_message(chat_id):
                 conn.commit()
         yield "data: " + json.dumps({"done": True, "user_message_id": user_message_id, "assistant_message_id": assistant_message_id}, ensure_ascii=False) + "\n\n"
 
-    return Response(generate(), mimetype="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    events = stream_with_context(generate()) if uses_studio else generate()
+    return Response(events, mimetype="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @app.post("/api/chats/<chat_id>/stop")
@@ -611,14 +719,20 @@ def stop_chat(chat_id):
     if not db().execute("SELECT id FROM chats WHERE id=? AND user_id=?", (chat_id, g.user["id"])).fetchone():
         abort(404)
     try:
-        response = requests.post(f"{ASTRBOT_URL}/api/v1/chat/sessions/{chat_id}/stop", params={"username": f"mtu_{g.user['id']}"}, headers={"Authorization": f"Bearer {ASTRBOT_API_KEY}"}, timeout=15)
+        response = requests.post(f"{ASTRBOT_URL}/api/v1/chat/sessions/{chat_id}/stop", headers={"Authorization": f"Bearer {ASTRBOT_API_KEY}"}, timeout=8)
         response.raise_for_status()
         result = response.json()
-        if isinstance(result, dict) and result.get("status") == "error":
-            return jsonify(error="停止请求未成功，请稍后重试。"), 502
-        return jsonify(ok=True)
+        if not isinstance(result, dict):
+            return jsonify(error="AstrBot 未确认停止。"), 502
+        if result.get("status") == "error":
+            if "permission denied" in str(result.get("message", "")).lower():
+                return jsonify(error="AstrBot 拒绝用当前 API Key 停止此会话。"), 409
+            return jsonify(error="AstrBot 未确认停止。"), 502
+        data = result.get("data")
+        count = data.get("stopped_count") if isinstance(data, dict) else result.get("stopped_count")
+        return jsonify(ok=True, stopped=isinstance(count, int) and count > 0)
     except (requests.RequestException, ValueError):
-        return jsonify(error="暂时无法停止上游任务，请稍后重试。"), 502
+        return jsonify(error="暂时无法联系 AstrBot 停止任务。"), 502
 
 
 @app.delete("/api/chats/<chat_id>")
@@ -646,6 +760,8 @@ def delete_chat(chat_id):
 @app.get("/admin")
 @admin_required
 def admin():
+    if studio_session():
+        return redirect(url_for("public_template_admin"))
     rows = db().execute("SELECT id,username,real_name,is_admin,is_active,created_at FROM users ORDER BY id").fetchall()
     return render_template("admin.html", users=rows, user=g.user, error=None, notices=get_flashed_messages(with_categories=True))
 
