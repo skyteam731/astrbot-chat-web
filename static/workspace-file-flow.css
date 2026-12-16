@@ -1,0 +1,23 @@
+.workspace-send-confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #cbd9e2;
+  border-radius: 12px;
+  background: #f5f9fb;
+  color: var(--text);
+  font-size: 13px;
+}
+.workspace-send-confirm[hidden] { display: none; }
+.workspace-send-confirm span { flex: 1 1 220px; }
+.workspace-send-confirm button { min-height: 40px; }
+.studio-export-feedback { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.studio-export-feedback a { color: #175c79; text-underline-offset: 3px; }
+.workspace-picker-list button { min-width: 0; }
+@media (max-width: 520px) {
+  .workspace-send-confirm { align-items: stretch; }
+  .workspace-send-confirm span { flex-basis: 100%; }
+  .workspace-send-confirm button { flex: 1; }
+}

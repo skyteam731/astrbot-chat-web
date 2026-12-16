@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.5.0
+
+- Search your own messages by conversation, archive status and sender. Jump to a result with nearby replies or append a previous question to the current draft.
+- Share history navigation between search and bookmarks. Skip history downloads for visible messages and keep send and stop controls reachable on small screens.
+- Include text attachment previews and range selection, optional local OCR, and optional Studio file selection and answer export.
+- Group models by maker, remember favorites and support administrator defaults, change logs and light or dark appearance.
+- Track send attempts and recovery, keep changes to drafts from reordering conversations, and separate history reads from send handling.
+
 ## v1.4.2
 
 - Add optional Insetext Studio sign-in through OIDC, including safe account linking, linked-only access and a shared Keycloak login theme build helper.

@@ -6,6 +6,7 @@ export function mountPublicTemplates(root) {
   const editorForm = root.querySelector('#publicTemplateForm');
   const deleteDialog = root.querySelector('#publicTemplateDeleteDialog');
   const csrf = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  const chatRoot = document.querySelector('meta[name="chat-root"]')?.content || '';
   const items = new Map();
   let editingId = null;
   let deletingId = null;
@@ -32,7 +33,7 @@ export function mountPublicTemplates(root) {
   async function request(path, options = {}) {
     let response;
     try {
-      response = await fetch(path, {
+      response = await fetch(chatRoot + path, {
         ...options,
         headers: {
           ...(options.body ? { 'Content-Type': 'application/json' } : {}),
@@ -44,11 +45,11 @@ export function mountPublicTemplates(root) {
       throw new Error('网络连接失败，请检查连接后重试。');
     }
     if (response.status === 401) {
-      window.location.assign('/login');
+      window.location.assign(chatRoot + '/login');
       throw new Error('登录已过期，正在返回登录页。');
     }
-    if (response.redirected && new URL(response.url, window.location.href).pathname === '/login') {
-      window.location.assign('/login');
+    if (response.redirected && new URL(response.url, window.location.href).pathname === chatRoot + '/login') {
+      window.location.assign(chatRoot + '/login');
       throw new Error('登录已过期，正在返回登录页。');
     }
     if (!response.ok) {

@@ -112,11 +112,13 @@ function createFloatingControl(trigger) {
     else buttons[(index + (event.key === 'ArrowDown' ? 1 : buttons.length - 1)) % buttons.length].focus();
   });
 
-  menu.addEventListener('focusout', () => {
-    queueMicrotask(() => {
-      if (menu.open && !menu.contains(document.activeElement)) menu.close();
-    });
-  });
+  // A pointer press on a button may blur the focused row before click.
+  // Close only on a confirmed move outside, never on that transient blur.
+  function dismissOutside(event) {
+    if (menu.open && !event.composedPath().includes(menu)) menu.close();
+  }
+  document.addEventListener('focusin', dismissOutside, true);
+  document.addEventListener('pointerdown', dismissOutside, true);
   new MutationObserver(() => {
     if (menu.hidden) menu.open = false;
     trigger.setAttribute('aria-expanded', String(menu.open));
@@ -177,47 +179,105 @@ if (window.customElements && HTMLElement.prototype.showPopover) {
     control.after(modelMenu);
     const modelOptions = modelPanel.querySelector('.model-options');
 
+    const updateFavorites = window.installModelFavorites?.(modelOptions);
+
+    const heading = modelPanel.querySelector('.float-menu-caption');
+    const favorites = modelPanel.querySelector('.model-favorites');
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'maker-back';
+    back.textContent = '‹ 返回';
+    back.setAttribute('aria-label', '返回模型厂家');
+    heading.before(back);
+    let group = null;
+
     function syncModel() {
       modelMenu.hidden = control.hidden;
       modelTrigger.disabled = select.disabled;
-      if (modelTrigger.disabled) modelMenu.open = false;
-      caption.textContent = select.selectedOptions[0]?.textContent || '模型';
-      modelTrigger.setAttribute('aria-label', '选择模型：' + caption.textContent);
+      if (modelTrigger.disabled) modelMenu.close();
+      const selected = select.selectedOptions[0];
+      caption.textContent = selected?.dataset.name || selected?.textContent || '模型';
+      modelTrigger.title = selected?.title || caption.textContent;
+      modelTrigger.setAttribute('aria-label', '选择模型：' + (selected?.textContent || caption.textContent));
       for (const button of modelOptions.children) {
-        button.setAttribute('aria-current', String(select.selectedIndex >= 0 && button.dataset.modelValue === select.value));
+        const active = button.dataset.maker
+          ? selected?.parentElement?.label === button.dataset.maker
+          : !!selected && button.dataset.modelValue === select.value;
+        button.setAttribute('aria-current', String(active));
+      }
+    }
+
+    function showLevel(next, focus = false) {
+      const previous = group;
+      group = next;
+      heading.textContent = group?.label || '选择模型';
+      back.hidden = !group;
+      if (favorites) favorites.hidden = !!group;
+      const buttons = Array.from((group || select).children, item => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        if (item.tagName === 'OPTGROUP') {
+          button.dataset.maker = item.label;
+          button.textContent = item.label;
+          const count = document.createElement('small');
+          count.textContent = item.children.length;
+          count.setAttribute('aria-label', item.children.length + ' 个可选模型');
+          button.append(count);
+          button.addEventListener('click', event => { event.stopPropagation(); showLevel(item, true); });
+        } else {
+          button.dataset.modelValue = item.value;
+          button.textContent = item.textContent;
+          button.title = item.title;
+          button.disabled = item.disabled;
+        }
+        return button;
+      });
+      modelOptions.replaceChildren(...buttons);
+      modelPanel.scrollTop = 0;
+      syncModel();
+      if (focus) {
+        const target = group ? modelOptions.querySelector('[aria-current="true"]')
+          : buttons.find(b => b.dataset.maker === previous?.label);
+        (target || buttons[0] || back).focus({preventScroll:true});
+        if (modelPanel.scrollHeight > modelPanel.clientHeight) document.activeElement.scrollIntoView({block:'nearest'});
       }
     }
 
     function renderModels() {
-      const focusedValue = modelOptions.contains(document.activeElement) ? document.activeElement.dataset.modelValue : null;
-      const buttons = Array.from(select.options, option => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.dataset.modelValue = option.value;
-        button.textContent = option.textContent;
-        button.disabled = option.disabled;
-        return button;
-      });
-      modelOptions.replaceChildren(...buttons);
-      syncModel();
-      if (focusedValue !== null) {
-        const focused = buttons.find(button => button.dataset.modelValue === focusedValue && !button.disabled);
-        (focused || modelTrigger).focus();
-      }
+      const hadFocus = modelOptions.contains(document.activeElement);
+      updateFavorites?.();
+      showLevel(null, hadFocus);
     }
+    back.onclick = event => { event.stopPropagation(); showLevel(null, true); };
+    modelPanel.addEventListener('keydown', event => {
+      if (event.key === 'ArrowLeft' && group) {
+        event.preventDefault();
+        showLevel(null, true);
+      } else if (event.key === 'ArrowRight' && event.target.dataset.maker) {
+        event.preventDefault();
+        event.target.click();
+      }
+    });
+    new MutationObserver(() => {
+      if (!modelMenu.open && group) showLevel(null);
+    }).observe(modelMenu, {attributes:true, attributeFilter:['open']});
 
     modelPanel.addEventListener('click', event => {
       const button = event.target.closest('button');
-      if (!button) return;
+      if (!button || (!button.hasAttribute('data-model-value') && !button.hasAttribute('data-menu-close'))) return;
       modelMenu.close();
       modelTrigger.focus({ preventScroll: true });
-      if (!button.hasAttribute('data-model-value')) return;
-      select.value = button.dataset.modelValue;
+      const value = button.dataset.modelValue;
+      if (select.disabled || value === undefined || value === select.value) return;
+      select.value = value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    new MutationObserver(renderModels).observe(select, { childList: true, subtree: true });
+
+    new MutationObserver(records => {
+      if (records.some(record => record.type === 'childList')) renderModels();
+      else syncModel();
+    }).observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
     new MutationObserver(syncModel).observe(control, { attributeFilter: ['hidden'] });
-    new MutationObserver(syncModel).observe(select, { attributeFilter: ['disabled'] });
     select.addEventListener('change', syncModel);
     renderModels();
     modelMenu.updateComplete.then(() => { control.classList.add('model-control-enhanced'); });

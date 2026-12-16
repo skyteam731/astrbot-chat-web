@@ -1,5 +1,6 @@
 {% macro chrome(initial, embedded, local_data) %}
   {% set sections = [('members', '成员', 'user'), ('templates', '公共模板', 'file'), ('access', '登录与权限', 'lock')] %}
+  {% if platform_admin %}{% set sections = sections + [('models', '默认模型', 'layer'), ('changes', '更改日志', 'file')] %}{% endif %}
   <header class="management-header">
     <h1 id="managementTitle"><cgo-icon name="settings" size="19" color-mode="mono" aria-hidden="true"></cgo-icon>管理</h1>
     {% if embedded %}
@@ -21,6 +22,6 @@
     <link id="cgo-clr-style" rel="stylesheet" href="{{ url_for('static', filename='vendor/cgo-ui/2.2.2/cgo_clr.css') }}">
     <script type="module" src="{{ url_for('static', filename='vendor/cgo-ui/2.2.2/cgo-ui.js') }}"></script>
   {% endif %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='management.css', v='manage1') }}">
-  <script type="module" src="{{ url_for('static', filename='management.js', v='manage1') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='management.css', v='admin1') }}">
+  <script type="module" src="{{ url_for('static', filename='management.js', v='admin1') }}"></script>
 {% endmacro %}

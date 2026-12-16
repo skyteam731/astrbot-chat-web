@@ -1,8 +1,6 @@
-"""Isolated API contract checks for v1.3 workspace features.
-
-Run with: /tmp/studio-qa-env/bin/python -m unittest tests.test_workspace -v
-"""
+"""Isolated API contracts. Run with python -m unittest discover -s tests."""
 import importlib.util
+import io
 import json
 import os
 import sqlite3
@@ -16,14 +14,17 @@ APP_DIR = os.path.dirname(APP_PATH)
 if APP_DIR not in sys.path:
     sys.path.insert(0, APP_DIR)
 ROOT_TMP = tempfile.TemporaryDirectory(prefix="studio-workspace-tests-")
-os.environ.setdefault("APP_DB", os.path.join(ROOT_TMP.name, "initial.sqlite3"))
-os.environ.setdefault("APP_SECRET", "workspace-tests-only")
-os.environ.setdefault("ASTRBOT_URL", "http://astrbot.invalid")
-os.environ.setdefault("ASTRBOT_API_KEY", "test-key")
 spec = importlib.util.spec_from_file_location("studio_workspace_app", APP_PATH)
 appmod = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = appmod
-spec.loader.exec_module(appmod)
+# Import runs init_db(). Never inherit a developer's real database or service settings.
+with patch.dict(os.environ, {
+    "APP_DB": os.path.join(ROOT_TMP.name, "initial.sqlite3"),
+    "APP_SECRET": "workspace-tests-only",
+    "ASTRBOT_URL": "http://astrbot.invalid",
+    "ASTRBOT_API_KEY": "test-key",
+}, clear=True):
+    spec.loader.exec_module(appmod)
 
 
 def rows_or_wrapped(payload, key):
@@ -45,8 +46,6 @@ class WorkspaceApiTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="studio-workspace-case-")
         appmod.DB_PATH = os.path.join(self.tmp.name, "db.sqlite3")
-        # Keep the disabled project feature's legacy endpoint tests active by default.
-        appmod.app.config["PROJECTS_ENABLED"] = True
         appmod.init_db()
         # Migration execution must be safe and idempotent on an initialized DB.
         appmod.init_db()
@@ -75,14 +74,10 @@ class WorkspaceApiTests(unittest.TestCase):
     def call_json(self, client, method, path, payload=None, headers=None):
         return getattr(client, method)(path, json=payload, headers=headers or {})
 
-    def create_project(self, client=None, headers=None, name="Project", description="Workspace"):
-        if client is None:
-            client, headers = self.alice, self.alice_csrf
-        response = self.call_json(client, "post", "/api/projects", {"name": name, "description": description}, headers)
-        self.assertIn(response.status_code, (200, 201), response.get_data(as_text=True))
-        project_id = resource_id(response.json, "project")
-        self.assertTrue(project_id, response.json)
-        return project_id
+    def seed_legacy_project(self):
+        with sqlite3.connect(appmod.DB_PATH) as conn:
+            conn.execute("INSERT INTO projects(id,user_id,name,created_at,updated_at) VALUES('old',1,'Kept','2025','2025')")
+        return 'old'
 
     def create_template(self, client=None, headers=None, name="Explain", content="Explain step by step"):
         if client is None:
@@ -108,25 +103,14 @@ class WorkspaceApiTests(unittest.TestCase):
                 )
         return chat_id
 
-    def test_project_crud_scope_and_delete_unassigns_but_preserves_chat_and_draft(self):
-        project_id = self.create_project()
-        # Project may own an existing chat; chat/project deletion must not delete history or draft.
-        chat_id = self.seed_chat(project_id=project_id)
-        patch_chat = self.call_json(self.alice, "patch", f"/api/chats/{chat_id}", {"project_id": project_id, "draft": "keep me"}, self.alice_csrf)
-        self.assertEqual(patch_chat.status_code, 200, patch_chat.get_data(as_text=True))
-        self.assertEqual(self.alice.get(f"/api/chats?project={project_id}").status_code, 200)
-        self.assertEqual(self.bob.get(f"/api/projects/{project_id}").status_code, 404)
-        self.assertEqual(self.call_json(self.bob, "patch", f"/api/projects/{project_id}", {"name": "stolen"}, self.bob_csrf).status_code, 404)
-        self.assertEqual(self.bob.delete(f"/api/projects/{project_id}", headers=self.bob_csrf).status_code, 404)
-
-        removed = self.alice.delete(f"/api/projects/{project_id}", headers=self.alice_csrf)
-        self.assertIn(removed.status_code, (200, 204))
-        detail = self.alice.get(f"/api/chats/{chat_id}")
-        self.assertEqual(detail.status_code, 200, detail.get_data(as_text=True))
-        self.assertIsNone(detail.json.get("project_id"))
-        self.assertEqual(self.alice.get(f"/api/chats/{chat_id}/draft").json.get("draft"), "keep me")
-        chats = rows_or_wrapped(self.alice.get("/api/chats?project=all").json, "chats")
-        self.assertTrue(any(item.get("id") == chat_id for item in chats))
+    def test_retired_project_cannot_delete_history_or_draft(self):
+        project_id = self.seed_legacy_project()
+        chat = self.seed_chat(project_id=project_id)
+        self.assertEqual(self.alice.patch(f"/api/chats/{chat}", json={"draft": "keep me"}, headers=self.alice_csrf).status_code, 200)
+        self.assertEqual(self.alice.delete(f"/api/projects/{project_id}", headers=self.alice_csrf).status_code, 410)
+        self.assertEqual(self.alice.get(f"/api/chats/{chat}/draft").json["draft"], "keep me")
+        self.assertEqual(self.alice.get(f"/api/chats/{chat}").json["project_name"], "Kept")
+        self.assertEqual(appmod.app.test_client().get('/api/projects').status_code, 401)
 
     def test_legacy_schema_migrates_twice_and_keeps_existing_records_usable(self):
         legacy_tmp = tempfile.TemporaryDirectory(prefix="studio-legacy-db-")
@@ -187,11 +171,8 @@ class WorkspaceApiTests(unittest.TestCase):
         self.assertEqual(history.json[0].get("content"), "Legacy answer")
 
         created = self.call_json(client, "post", "/api/projects", {"name": "Migrated project"}, csrf)
-        self.assertEqual(created.status_code, 201, created.get_data(as_text=True))
-        project_id = created.json["id"]
-        associated = self.call_json(client, "patch", "/api/chats/legacy-chat", {"project_id": project_id}, csrf)
-        self.assertEqual(associated.status_code, 200, associated.get_data(as_text=True))
-        self.assertEqual(client.get("/api/chats/legacy-chat").json.get("project_id"), project_id)
+        self.assertEqual(created.status_code, 410)
+        self.assertIsNone(client.get("/api/chats/legacy-chat").json["project_id"])
 
         bookmarked = self.call_json(client, "post", "/api/bookmarks", {"message_id": 41}, csrf)
         self.assertEqual(bookmarked.status_code, 200, bookmarked.get_data(as_text=True))
@@ -228,33 +209,27 @@ class WorkspaceApiTests(unittest.TestCase):
     def test_csrf_mutations_without_token_are_rejected(self):
         response = self.alice.post("/api/projects", json={"name": "No CSRF"})
         self.assertEqual(response.status_code, 400)
-        listing = self.alice.get("/api/projects")
-        self.assertEqual(listing.status_code, 200)
-        self.assertEqual(rows_or_wrapped(listing.json, "projects"), [])
+        self.assertEqual(self.alice.post("/api/templates", json={"name": "blocked"}).status_code, 400)
+        self.assertEqual(self.alice.get("/api/templates").json, [])
 
     def test_disabled_projects_api_and_chat_assignment_return_410_without_deleting_data(self):
-        project_id = self.create_project()
+        project_id = self.seed_legacy_project()
         chat_id = self.seed_chat("kept-chat", 1, "Kept conversation", project_id)
-        self.app_projects_enabled = appmod.app.config["PROJECTS_ENABLED"]
-        appmod.app.config["PROJECTS_ENABLED"] = False
-        try:
-            self.assertEqual(self.alice.get("/api/projects").status_code, 410)
-            self.assertEqual(self.call_json(self.alice, "post", "/api/projects", {"name": "New"}, self.alice_csrf).status_code, 410)
-            self.assertEqual(self.alice.get(f"/api/projects/{project_id}").status_code, 410)
-            self.assertEqual(self.call_json(self.alice, "patch", f"/api/projects/{project_id}", {"name": "Changed"}, self.alice_csrf).status_code, 410)
-            self.assertEqual(self.alice.delete(f"/api/projects/{project_id}", headers=self.alice_csrf).status_code, 410)
-            self.assertEqual(self.call_json(self.alice, "patch", f"/api/chats/{chat_id}", {"project_id": project_id}, self.alice_csrf).status_code, 410)
+        self.assertEqual(self.alice.get("/api/projects").status_code, 410)
+        self.assertEqual(self.call_json(self.alice, "post", "/api/projects", {"name": "New"}, self.alice_csrf).status_code, 410)
+        self.assertEqual(self.alice.get(f"/api/projects/{project_id}").status_code, 410)
+        self.assertEqual(self.call_json(self.alice, "patch", f"/api/projects/{project_id}", {"name": "Changed"}, self.alice_csrf).status_code, 410)
+        self.assertEqual(self.alice.delete(f"/api/projects/{project_id}", headers=self.alice_csrf).status_code, 410)
+        self.assertEqual(self.call_json(self.alice, "patch", f"/api/chats/{chat_id}", {"project_id": project_id}, self.alice_csrf).status_code, 410)
 
-            detail = self.alice.get(f"/api/chats/{chat_id}")
-            self.assertEqual(detail.status_code, 200, detail.get_data(as_text=True))
-            self.assertEqual(detail.json.get("project_id"), project_id)
-            history = rows_or_wrapped(self.alice.get("/api/chats").json, "chats")
-            self.assertTrue(any(row.get("id") == chat_id for row in history))
-            with sqlite3.connect(appmod.DB_PATH) as conn:
-                self.assertEqual(conn.execute("SELECT COUNT(*) FROM projects WHERE id=? AND user_id=1", (project_id,)).fetchone()[0], 1)
-                self.assertEqual(conn.execute("SELECT project_id FROM chats WHERE id=?", (chat_id,)).fetchone()[0], project_id)
-        finally:
-            appmod.app.config["PROJECTS_ENABLED"] = self.app_projects_enabled
+        detail = self.alice.get(f"/api/chats/{chat_id}")
+        self.assertEqual(detail.status_code, 200, detail.get_data(as_text=True))
+        self.assertEqual(detail.json.get("project_id"), project_id)
+        history = rows_or_wrapped(self.alice.get("/api/chats").json, "chats")
+        self.assertTrue(any(row.get("id") == chat_id for row in history))
+        with sqlite3.connect(appmod.DB_PATH) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM projects WHERE id=? AND user_id=1", (project_id,)).fetchone()[0], 1)
+            self.assertEqual(conn.execute("SELECT project_id FROM chats WHERE id=?", (chat_id,)).fetchone()[0], project_id)
 
     def test_public_templates_admin_crud_readonly_access_validation_and_migration(self):
         self.assertEqual(self.admin.get("/admin/templates").status_code, 200)
@@ -296,21 +271,16 @@ class WorkspaceApiTests(unittest.TestCase):
         self.assertIn(self.admin.delete(f"/api/admin/public-templates/{template_id}", headers=self.admin_csrf).status_code, (200, 204))
 
     def test_chat_project_filters_and_foreign_chat_detail_and_project_assignment(self):
-        project_id = self.create_project()
+        project_id = self.seed_legacy_project()
         self.seed_chat("alice-chat", 1)
         self.seed_chat("bob-chat", 2)
-        assigned = self.call_json(self.alice, "patch", "/api/chats/alice-chat", {"project_id": project_id}, self.alice_csrf)
-        self.assertEqual(assigned.status_code, 200, assigned.get_data(as_text=True))
-        detail = self.alice.get("/api/chats/alice-chat")
-        self.assertEqual(detail.status_code, 200)
-        self.assertEqual(detail.json.get("project_id"), project_id)
+        for client, headers in [(self.alice, self.alice_csrf), (self.bob, self.bob_csrf)]:
+            self.assertEqual(client.get(f"/api/chats?project={project_id}").status_code, 410)
+            self.assertEqual(client.post("/api/chats", json={"project_id": project_id}, headers=headers).status_code, 410)
         self.assertEqual(self.alice.get("/api/chats?project=none").status_code, 200)
         self.assertEqual(self.alice.get("/api/chats?project=all").status_code, 200)
-        self.assertEqual(self.alice.get(f"/api/chats?project={project_id}").status_code, 200)
         self.assertEqual(self.bob.get("/api/chats/alice-chat").status_code, 404)
-        # A foreign project filter is rejected instead of revealing its contents.
-        self.assertEqual(self.bob.get(f"/api/chats?project={project_id}").status_code, 404)
-        self.assertEqual(self.call_json(self.bob, "patch", "/api/chats/bob-chat", {"project_id": project_id}, self.bob_csrf).status_code, 404)
+        self.assertEqual(self.bob.patch("/api/chats/alice-chat", json={"project_id": project_id}, headers=self.bob_csrf).status_code, 404)
 
     def test_templates_private_crud_validation_and_examples(self):
         template_id = self.create_template()
@@ -381,6 +351,72 @@ class WorkspaceApiTests(unittest.TestCase):
         self.assertEqual(saved["source_title"], "Source title")
         self.assertFalse(saved["source_available"])
 
+    def test_bookmark_list_single_query_scope_search_and_title(self):
+        self.seed_chat("source", title="新标题")
+        self.seed_chat("foreign", 2, "Never reveal this title")
+        with sqlite3.connect(appmod.DB_PATH) as conn:
+            conn.executemany("INSERT INTO bookmarks VALUES(?,?,?,?,?,?,?,?,?)", [
+                ("b", 1, 1, "source", "原始%", "hello", "", "1", "1"),
+                ("a", 1, 2, "missing", "已删除", "hello", "_", "1", "1"),
+                ("c", 1, 3, "foreign", "快照", "hello", "", "2", "2"),
+                ("d", 2, 4, "foreign", "secret", "hello", "", "3", "3"),
+            ])
+        queries = []
+        connect = sqlite3.connect
+        def traced(*args, **kwargs):
+            conn = connect(*args, **kwargs)
+            conn.set_trace_callback(queries.append)
+            return conn
+        with patch.object(sqlite3, 'connect', traced):
+            rows = self.alice.get('/api/bookmarks').json
+        self.assertEqual(sum('from bookmarks' in sql.lower() for sql in queries), 1)
+        self.assertEqual([(r['id'], r['source_title'], r['source_available']) for r in rows],
+                         [('c','快照',False), ('a','已删除',False), ('b','新标题',True)])
+        for query, expected in [('%','b'), ('_', 'a'), ('原始','b')]:
+            matches = self.alice.get('/api/bookmarks', query_string={'q': query}).json
+            self.assertEqual([r['id'] for r in matches], [expected])
+            self.assertEqual(matches[0], self.alice.get('/api/bookmarks/'+expected).json)
+
+    def test_model_filter_and_validation(self):
+        records = [dict(id='p', model='m', provider_type='chat_completion'),
+                   dict(id='p', model='off', provider_type='chat_completion', enable=False),
+                   dict(id='p', model='audio', provider_type='tts')]
+        with patch.object(appmod, 'provider_records', return_value=records):
+            self.assertEqual([x['model'] for x in self.alice.get('/api/models').json['models']], ['m'])
+            chat = self.seed_chat()
+            for name, status in [('m',200), ('off',400), ('audio',400)]:
+                body = dict(selected_provider='p', selected_model=name)
+                self.assertEqual(self.alice.post('/api/chats', json=body, headers=self.alice_csrf).status_code, status)
+                self.assertEqual(self.alice.patch('/api/chats/'+chat, json=body, headers=self.alice_csrf).status_code, status)
+            self.assertEqual(self.alice.get('/api/chats/'+chat).json['selected_model'], 'm')
+
+    def test_attachment_kind(self):
+        for mime, expected in [('image/png','image'), ('audio/mpeg','record'), ('video/mp4','video'),
+                               ('audio','file'), ('text/plain','file')]:
+            self.assertEqual(appmod.attachment_kind(mime), expected)
+
+    def test_stream_terminal_states_and_cleanup(self):
+        for mode in ('done', 'closed_on_done', 'error', 'interrupted'):
+            chat = self.seed_chat(mode)
+            key = 'receipt-test-key-'+mode
+            upstream = Mock(status_code=200, headers={'Content-Type':'text/event-stream'})
+            upstream.__enter__ = Mock(return_value=upstream)
+            upstream.__exit__ = Mock(return_value=False)
+            upstream.iter_lines.return_value = ['data: {"type":"plain","data":"text"}']
+            if mode != 'error':
+                upstream.iter_lines.return_value.append('data: [DONE]')
+            with patch.object(appmod.requests,'post',return_value=upstream), patch.object(
+                    appmod.send_runs,'terminate',wraps=appmod.send_runs.terminate) as terminate:
+                response = self.alice.post(f'/api/chats/{chat}/send', json={'message':'hi'},
+                    headers={**self.alice_csrf,'Idempotency-Key':key}, buffered=False)
+                for frame in response.response:
+                    if mode == 'interrupted' or (mode == 'closed_on_done' and b'"done"' in frame):
+                        break
+                response.close()
+                expected = {'error':'failed','interrupted':'interrupted'}.get(mode,'completed')
+                self.assertEqual(terminate.call_count, int(expected != 'completed'))
+                self.assertEqual(self.alice.get(f'/api/chats/{chat}/runs/{key}').json['state'], expected)
+
     def test_stable_message_ids_and_persisted_assistant_id_in_sse_done(self):
         chat_id = self.seed_chat("message-chat", 1)
         upstream = Mock(status_code=200, headers={"Content-Type": "text/event-stream"})
@@ -421,6 +457,48 @@ class WorkspaceApiTests(unittest.TestCase):
         self.assertNotIn('"done"', frames)
         messages = self.alice.get(f"/api/chats/{chat_id}/messages").json
         self.assertEqual([message["role"] for message in messages], ["user"])
+
+    def test_assistant_persistence_honors_foreign_keys_and_emits_terminal_error(self):
+        chat_id = self.seed_chat("deleted-during-stream", 1)
+
+        class DeleteChatDuringStream:
+            def __iter__(self):
+                with sqlite3.connect(appmod.DB_PATH) as conn:
+                    conn.execute("PRAGMA foreign_keys=ON")
+                    conn.execute("DELETE FROM chats WHERE id=?", (chat_id,))
+                yield 'data: {"type":"complete","data":"Answer"}'
+
+        upstream = Mock(status_code=200, headers={"Content-Type": "text/event-stream"})
+        upstream.__enter__ = Mock(return_value=upstream)
+        upstream.__exit__ = Mock(return_value=False)
+        upstream.iter_lines.return_value = DeleteChatDuringStream()
+        with patch.object(appmod.requests, "post", return_value=upstream):
+            response = self.alice.post(f"/api/chats/{chat_id}/send", json={"message": "Question"}, headers=self.alice_csrf, buffered=True)
+        frames = response.get_data(as_text=True)
+        self.assertIn("回复未能保存到当前会话", frames)
+        self.assertNotIn('"done"', frames)
+        with sqlite3.connect(appmod.DB_PATH) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM messages WHERE chat_id=?", (chat_id,)).fetchone()[0], 0)
+
+    def test_upload_id_conflict_does_not_reassign_another_users_attachment(self):
+        with sqlite3.connect(appmod.DB_PATH) as conn:
+            conn.execute(
+                "INSERT INTO attachments(attachment_id,user_id,filename,mimetype,size,created_at) VALUES(?,?,?,?,?,?)",
+                ("shared-id", 1, "alice.txt", "text/plain", 4, "2026-01-01"),
+            )
+        upstream = Mock(status_code=200)
+        upstream.json.return_value = {"status": "ok", "data": {"attachment_id": "shared-id"}}
+        with patch.object(appmod.requests, "post", return_value=upstream):
+            response = self.bob.post(
+                "/api/upload",
+                data={"file": (io.BytesIO(b"bob"), "bob.txt")},
+                headers=self.bob_csrf,
+                content_type="multipart/form-data",
+            )
+        self.assertEqual(response.status_code, 409, response.get_data(as_text=True))
+        with sqlite3.connect(appmod.DB_PATH) as conn:
+            row = conn.execute("SELECT user_id,filename,size FROM attachments WHERE attachment_id='shared-id'").fetchone()
+        self.assertEqual(row, (1, "alice.txt", 4))
 
     def test_stop_distinguishes_refusal_from_upstream_acceptance(self):
         chat_id = self.seed_chat("stop-owner", 1)

@@ -19,12 +19,21 @@ DUMMY_PASSWORD_HASH = generate_password_hash(secrets.token_urlsafe(32), method="
 
 
 def oidc_settings(environ=os.environ):
+    portal_url = environ.get("STUDIO_PORTAL_URL", "").rstrip("/")
+    service_url = (environ.get("STUDIO_INTERNAL_URL") or portal_url).rstrip("/")
+    parsed = urlsplit(service_url)
+    if service_url and (
+        not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment
+        or (parsed.scheme != "https" and (parsed.scheme != "http" or parsed.hostname not in ("localhost", "127.0.0.1", "::1")))
+    ):
+        raise RuntimeError("Studio internal URL must use HTTPS or loopback HTTP")
     return {
         "issuer": environ.get("STUDIO_OIDC_ISSUER", "").rstrip("/"),
         "client_id": environ.get("STUDIO_OIDC_CLIENT_ID", ""),
         "client_secret": environ.get("STUDIO_OIDC_CLIENT_SECRET", ""),
         "callback_url": environ.get("STUDIO_OIDC_CALLBACK_URL", ""),
-        "portal_url": environ.get("STUDIO_PORTAL_URL", "").rstrip("/"),
+        "portal_url": portal_url,
+        "service_url": service_url,
         "service_token": environ.get("STUDIO_SERVICE_TOKEN", ""),
     }
 
@@ -66,7 +75,8 @@ def _safe_next(value):
 
 
 def _portal_authorization(subject, settings):
-    portal_url, token = settings.get("portal_url", ""), settings.get("service_token", "")
+    portal_url = settings.get("service_url") or settings.get("portal_url", "")
+    token = settings.get("service_token", "")
     if not portal_url or not token:
         return None
     try:
@@ -149,10 +159,19 @@ def create_studio_blueprint(db_getter, settings=None, *, linked_only=False):
             current_app.extensions["studio_oidc_oauth"] = oauth
         return oauth.create_client("studio")
 
+    def return_path(value):
+        near = _safe_next(value)
+        prefix = request.script_root
+        if prefix and not near.startswith(prefix + "/"):
+            return url_for("index")
+        if prefix and urlsplit(near).path.removeprefix(prefix) in ("/login", "/studio/login", "/studio/callback", "/studio/bind"):
+            return url_for("index")
+        return near
+
     @bp.get("/studio/login")
     def studio_login():
         session.pop("studio_binding", None)
-        session["studio_next"] = _safe_next(request.args.get("next", "/"))
+        session["studio_next"] = return_path(request.args.get("next"))
         try:
             return oauth_client().authorize_redirect(cfg["callback_url"])
         except (OAuthError, requests.RequestException):
@@ -165,7 +184,7 @@ def create_studio_blueprint(db_getter, settings=None, *, linked_only=False):
             token = oauth_client().authorize_access_token()
         except (OAuthError, requests.RequestException, ValueError):
             if session.get("studio_subject"):
-                return redirect("/")
+                return redirect(url_for("index"))
             return render_template("studio_login.html", error="登录已过期，请重新登录。",
                                    next_path=session.get("studio_next")), 400
         # Authlib validates signature, issuer, audience, nonce and time claims
@@ -203,7 +222,7 @@ def create_studio_blueprint(db_getter, settings=None, *, linked_only=False):
                     link_subject(conn, issuer, subject, local_id)
                     version = 1
                 elif linked_only:
-                    destination = _safe_next(session.get("studio_next"))
+                    destination = return_path(session.get("studio_next"))
                     session.clear()
                     session["studio_binding"] = {
                         "subject": subject, "next": destination,
@@ -216,7 +235,7 @@ def create_studio_blueprint(db_getter, settings=None, *, linked_only=False):
             current_app.logger.warning("Studio account mapping failed")
             abort(503)
 
-        destination = _safe_next(session.get("studio_next", "/"))
+        destination = return_path(session.get("studio_next"))
         return finish_login(issuer, subject, local_id, version, authorization, destination)
 
     @bp.route("/studio/bind", methods=["GET", "POST"])

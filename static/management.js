@@ -32,6 +32,8 @@ function selectTab(name) {
   for (const panel of content.querySelectorAll('[data-management-panel]')) {
     const active = panel.dataset.managementPanel === name;
     panel.hidden = !active;
+    if (active && name === 'models') loadDefaults(panel);
+    if (active && name === 'changes') loadChanges(panel);
     if (active && name === 'templates' && !mountedTemplates.has(panel)) {
       mountedTemplates.add(panel);
       mountPublicTemplates(panel);
@@ -220,4 +222,81 @@ if (dialog?.showModal) {
   management.querySelector('[data-management-close]').addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
   dialog.addEventListener('close', () => { opener?.focus({ preventScroll: true }); });
+}
+
+async function adminRequest(path, value) {
+  const root = document.querySelector('meta[name="chat-root"]').content;
+  const response = await fetch(root + '/api/' + path, {cache:'no-store', ...(value ? {
+    method:'PUT', body:JSON.stringify(value), headers:{'Content-Type':'application/json',
+      'X-CSRF-Token':document.querySelector('meta[name="csrf-token"]').content}
+  } : {})});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || '操作失败，请刷新后重试。');
+  return data;
+}
+
+async function loadDefaults(panel) {
+  if (panel.dataset.busy) return;
+  const select = panel.querySelector('select'), save = panel.querySelector('button');
+  const note = panel.querySelector('[role=status]');
+  panel.dataset.busy = '1';
+  select.disabled = save.disabled = true;
+  note.textContent = '正在读取…';
+  try {
+    const current = await adminRequest('admin/default-model');
+    const {models} = await adminRequest('models').catch(() => ({models:[]}));
+    const choices = [{provider_id:'',model:'',label:'跟随 AstrBot'}, ...models];
+    select.replaceChildren(...choices.map((item,i) => new Option(item.label +
+      (choices.some(other => other !== item && other.label === item.label) ? ' · ' + item.provider_id : ''), String(i))));
+    let index = choices.findIndex(item => item.provider_id === current.provider_id && item.model === current.model);
+    if (index === -1) {
+      const unavailable = new Option('不可用 · ' + current.model, '-1');
+      unavailable.disabled = true;
+      select.append(unavailable);
+    }
+    select.value = String(index);
+    note.textContent = models.length ? '' : '未读取到可用模型，可恢复跟随 AstrBot。';
+    select.disabled = false;
+    select.onchange = () => { save.disabled = Number(select.value) === index; note.textContent = ''; };
+    save.onclick = async () => {
+      const {provider_id,model} = choices[select.value];
+      panel.dataset.busy = '1';
+      select.disabled = save.disabled = true;
+      try {
+        await adminRequest('admin/default-model', {provider_id,model});
+        index = Number(select.value);
+        window.dispatchEvent(new CustomEvent('chat-default-changed',{detail:model}));
+        note.textContent = '已保存，从下一条消息生效。';
+      } catch (error) { note.textContent = error.message; save.disabled = false; }
+      finally { select.disabled = false; delete panel.dataset.busy; }
+    };
+  } catch (error) { note.textContent = error.message; }
+  finally { delete panel.dataset.busy; }
+}
+
+async function loadChanges(panel, before) {
+  if (panel.dataset.busy) return;
+  panel.dataset.busy = '1';
+  const [refresh, more] = panel.querySelectorAll('button');
+  const list = panel.querySelector('ol'), note = panel.querySelector('[role=status]');
+  refresh.onclick = () => loadChanges(panel);
+  refresh.disabled = more.disabled = true;
+  note.textContent = '正在读取…';
+  try {
+    const {items,next_cursor} = await adminRequest('admin/changes' + (before ? '?before=' + before : ''));
+    if (!before) list.replaceChildren();
+    for (const item of items) {
+      const row = document.createElement('li'), actor = document.createElement('strong');
+      const time = document.createElement('time'), detail = document.createElement('div');
+      actor.textContent = item.actor + ' · #' + item.actor_id;
+      time.textContent = new Date(item.created_at).toLocaleString('zh-CN',{hour12:false});
+      detail.textContent = item.content;
+      row.append(actor,time,detail);
+      list.append(row);
+    }
+    note.textContent = list.children.length ? '' : '暂无更改记录';
+    more.hidden = !next_cursor;
+    more.onclick = () => loadChanges(panel,next_cursor);
+  } catch (error) { note.textContent = error.message; }
+  finally { refresh.disabled = more.disabled = false; delete panel.dataset.busy; }
 }

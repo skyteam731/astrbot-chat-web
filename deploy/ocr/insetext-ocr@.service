@@ -1,0 +1,25 @@
+[Unit]
+Description=Isolated OCR job
+
+[Service]
+ExecStart=/usr/bin/python3 -IB /opt/insetext-ocr/worker.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+Environment=OMP_THREAD_LIMIT=1 LC_ALL=C
+DynamicUser=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+InaccessiblePaths=-/var/lib/multi-talk-platform -/var/lib/astrbot -/etc/multi-talk-platform -/etc/insetext-workspace
+MemoryMax=320M
+CPUQuota=100%
+TasksMax=12
+LimitFSIZE=33554432
+RuntimeMaxSec=48

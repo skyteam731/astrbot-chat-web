@@ -23,7 +23,7 @@ function setWorkspaceView(view) {
   $('#jumpLatest').hidden=view!=='chats'||followLatest;$('.model-control').hidden=view!=='chats';
   $('.page-title').textContent=view==='bookmarks'?'收藏与笔记':currentChat?.title||'新对话';
   closeSidebar();
-  (view==='bookmarks'?loadBookmarks():refreshChats()).catch(error=>notify(error.message));
+  if (view === 'bookmarks') loadBookmarks().catch(error => notify(error.message));
 }
 function openDialog(title, html, opener = document.activeElement) {
   if(!workspaceDialog.open && !dialogOpener?.isConnected)dialogOpener = opener;
@@ -89,7 +89,8 @@ function renderBookmarks() {
     const meta=document.createElement('div');meta.className='bookmark-meta';
     const source=document.createElement('button');source.type='button';source.className='bookmark-source';source.textContent=bookmark.source_available?`↗ ${bookmark.source_title||'打开来源会话'}`:`来源会话已删除 · ${bookmark.source_title||'快照仍可阅读'}`;
     source.disabled=!bookmark.source_available;
-    source.onclick=()=>openBookmarkSource(bookmark);
+    source.onclick = () => visitMessage(bookmark.source_chat_id, bookmark.message_id, () => workspaceMode === 'bookmarks')
+      .catch(error => notify(error.message));
     const date=document.createElement('time');date.textContent=bookmark.created_at?new Date(bookmark.created_at).toLocaleString('zh-CN',{dateStyle:'short',timeStyle:'short'}):'';meta.append(source,date);
     const note=document.createElement('textarea');note.className='bookmark-note';note.rows=2;note.maxLength=10000;note.placeholder='添加备注…';note.value=bookmark.note||'';note.setAttribute('aria-label','收藏备注');
     const save=document.createElement('button');save.type='button';save.className='small-button bookmark-save';save.textContent='保存备注';
@@ -121,20 +122,37 @@ function renderBookmarks() {
     card.append(content,meta,note,save,remove);target.append(card);
   }
 }
-async function openBookmarkSource(bookmark) {
-  if(!bookmark.source_available)return;
-  try{
-    const chat=await api(`/api/chats/${bookmark.source_chat_id}`);
-    $('#showArchived').checked=!!chat.archived;
-    setWorkspaceView('chats');await openChat(chat);
-    const article=[...messagesEl.querySelectorAll('.message')].find(item=>item.dataset.messageId===String(bookmark.message_id));
-    if(article){article.scrollIntoView({behavior:'smooth',block:'center'});article.classList.add('bookmark-highlight');setTimeout(()=>article.classList.remove('bookmark-highlight'),1800);}
-  }catch(error){notify(error.message);}
+// Search and bookmarks share one jump path and never reload an already visible message.
+async function visitMessage(chatId, messageId, stillCurrent, query = '') {
+  if (!guardNavigation()) return;
+  const selector = `.message[data-message-id="${Number(messageId)}"]`;
+  let article = activeChat === chatId && messagesEl.querySelector(selector);
+  const chat = article ? currentChat : await api('/api/chats/' + encodeURIComponent(chatId));
+  if (!stillCurrent() || !guardNavigation()) return;
+  if (workspaceDialog.open) {
+    dialogOpener = null;
+    closeDialog();
+  }
+  const scopeChanged = $('#showArchived').checked !== !!chat.archived;
+  $('#showArchived').checked = !!chat.archived;
+  setWorkspaceView('chats');
+  if (article && scopeChanged) refreshChats().catch(error => notify(error.message));
+  if (!article) {
+    await openChat(chat, messageId);
+    article = messagesEl.querySelector(selector);
+  }
+  if (!article) return notify('没有找到原消息。');
+  article.tabIndex = -1;
+  article.focus({preventScroll:true});
+  article.scrollIntoView({behavior:'instant', block:'center'});
+  article.classList.add('bookmark-highlight');
+  setTimeout(() => article.classList.remove('bookmark-highlight'), 2200);
+  if (query) highlightHit(article.querySelector('.message-text'), query);
 }
 
 async function openTemplates(preferredGroup) {
   if(busy||uploading||loading){notify('请先等待当前操作完成。');return;}
-  try{[templateCache,publicTemplateCache,exampleCache]=await Promise.all([api('/api/templates'),api('/api/public-templates'),api('/api/template-examples')]);renderTemplateManager(preferredGroup);}
+  try{[templateCache,publicTemplateCache,exampleCache]=await Promise.all([api('/api/templates'),api('/api/public-templates'),templateExamples()]);renderTemplateManager(preferredGroup);}
   catch(error){notify(error.message);}
 }
 function renderTemplateManager(preferredGroup, initialQuery = '') {
@@ -148,7 +166,7 @@ function renderTemplateManager(preferredGroup, initialQuery = '') {
     <div class="template-toolbar">
       <label class="search-box"><input id="templateSearch" type="search" placeholder="搜索模板名称和内容" aria-label="搜索模板名称和内容" enterkeyhint="search"></label>
       <button id="newTemplate" class="secondary" type="button">新建个人模板</button>
-      ${canManagePublicTemplates ? '<a href="/admin/templates" class="secondary" data-open-management="templates">管理公共模板</a>' : ''}
+      ${canManagePublicTemplates ? `<a href="${chatPath('/admin/templates')}" class="secondary" data-open-management="templates">管理公共模板</a>` : ''}
     </div>
     <div id="templateGroups" class="template-groups" role="group" aria-label="模板分类"></div>
     <div class="template-columns">${groups.map(group => `<section><h3>${group.title}模板</h3><div id="${group.id}" class="template-list"></div></section>`).join('')}</div>
@@ -236,15 +254,31 @@ function previewTemplate(item, back) {
 }
 function insertTemplate(content, replace) {
   const next=replace||!inputEl.value.trim()?content:`${inputEl.value.trimEnd()}\n\n${content}`;
-  if(next.length>20000){notify('插入后超过 20,000 字限制，请精简模板或草稿。');return;}
-  if(workspaceMode==='bookmarks')setWorkspaceView('chats');
-  inputEl.value=next;resizeInput();inputEl.dispatchEvent(new Event('input',{bubbles:true}));dialogOpener=inputEl;closeDialog();inputEl.focus();inputEl.setSelectionRange(next.length,next.length);notify('已填入草稿');
+  if (!fillDraft(next)) return;
+  if (workspaceMode === 'bookmarks') { setWorkspaceView('chats'); resizeInput(); }
+  dialogOpener = inputEl;
+  closeDialog();
+  inputEl.focus();
+  notify('已填入草稿');
 }
-$('#navChats').onclick=()=>setWorkspaceView('chats');$('#navBookmarks').onclick=()=>setWorkspaceView('bookmarks');
+$('#navChats').onclick = () => {
+  if (!guardNavigation()) return;
+  setWorkspaceView('chats');
+  refreshChats().catch(error => notify(error.message));
+};
+$('#navBookmarks').onclick = () => setWorkspaceView('bookmarks');
 $('#bookmarkPageSearch').oninput=()=>loadBookmarks().catch(error=>notify(error.message));$('#openTemplates').onclick=openTemplates;
 
+let examplesRequest;
+function templateExamples() {
+  return examplesRequest ??= api('/api/template-examples').catch(error => {
+    examplesRequest = null;
+    throw error;
+  });
+}
+
 async function showQuickTemplates() {
-  const examples = await api('/api/template-examples');
+  const examples = await templateExamples();
   const row = $('#quickTemplates');
   for (const item of examples.slice(0, 3)) {
     const button = action(item.name, () => {
