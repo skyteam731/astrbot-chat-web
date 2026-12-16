@@ -1,5 +1,15 @@
 {% extends 'base.html' %}
-{% macro icon(name) -%}<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-{{ name }}"/></svg>{%- endmacro %}
+{% import 'management_window.html' as management with context %}
+{% macro icon(name) -%}
+  {% set cgo_name = {'compose':'edit','template':'file','sidebar':'view-list','model':'layer','file':'link','arrow':'arrow-up','more':'menu','exit':'logout'}.get(name, name) -%}
+  <span class="chat-icon" aria-hidden="true"><cgo-icon name="{{ cgo_name }}" size="18" color-mode="mono"></cgo-icon><svg class="ui-icon" viewBox="0 0 24 24"><use href="#icon-{{ name }}"/></svg></span>
+{%- endmacro %}
+{% block head %}
+<link id="cgo-clr-style" rel="stylesheet" href="{{ url_for('static', filename='vendor/cgo-ui/2.2.2/cgo_clr.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='chat-ui.css', v='pages1') }}">
+{% if user.is_admin %}{{ management.head_styles() }}{% endif %}
+<script type="module" src="{{ url_for('static', filename='vendor/cgo-ui/2.2.2/cgo-ui.js') }}"></script>
+{% endblock %}
 {% block body %}
 <svg class="icon-defs" aria-hidden="true"><defs>
 <symbol id="icon-chat" viewBox="0 0 24 24"><path d="M5 5h14v11H9l-4 3V5Z"/></symbol>
@@ -17,19 +27,19 @@
 <symbol id="icon-model" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></symbol>
 <symbol id="icon-file" viewBox="0 0 24 24"><path d="m8 13 7-7a3 3 0 0 1 4.2 4.2L10 19.4a5 5 0 1 1-7-7L13 2.5M7.5 15l7.6-7.6"/></symbol>
 <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
-<symbol id="icon-more" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></g></symbol>
+<symbol id="icon-more" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></symbol>
 <symbol id="icon-exit" viewBox="0 0 24 24"><path d="M10 4H5v16h5m4-4 4-4-4-4m4 4H9"/></symbol>
 </defs></svg>
 <div class="shell" data-user-id="{{ user.id }}" data-is-admin="{{ 1 if user.is_admin else 0 }}">
   <aside class="sidebar" id="sidebar" aria-label="导航与历史记录">
     <header class="side-brand">
       <img src="{{ url_for('static', filename='studio-mark.svg') }}" width="32" height="32" alt="">
-      <strong>请输入文本工作室</strong>
-      <button id="sidebarClose" class="icon-button sidebar-close" type="button" aria-label="关闭侧栏">{{ icon('close') }}</button>
+      <div class="side-brand-text"><strong>请输入文本工作室</strong><span>聊天</span></div>
+      <button id="sidebarClose" class="float-trigger sidebar-close" type="button">{{ icon('close') }}<span>关闭</span><span class="visually-hidden">会话侧栏</span></button>
     </header>
-    <button id="newChat" class="new-chat" type="button">{{ icon('compose') }}新建对话<span class="new-plus" aria-hidden="true">＋</span></button>
+    <button id="newChat" class="new-chat" type="button" data-cgo-action="primary" data-cgo-glyph="add" data-cgo-wide>{{ icon('compose') }}新建对话</button>
     <nav class="workspace-nav" aria-label="工作室">
-      <button id="navChats" class="workspace-nav-item active" type="button" data-view="chats" aria-current="page">{{ icon('chat') }}全部会话</button>
+      <button id="navChats" class="workspace-nav-item active" type="button" data-view="chats" aria-current="page">{{ icon('chat') }}会话</button>
       <button id="navBookmarks" class="workspace-nav-item" type="button" data-view="bookmarks">{{ icon('bookmark') }}收藏与笔记<span class="nav-count" id="bookmarkCount"></span></button>
     </nav>
     <div class="history-heading">
@@ -40,10 +50,10 @@
     </div>
     <div id="chatList" class="chat-list"></div>
     <div class="side-bottom">
-      {% if user.is_admin %}<a href="{{ url_for('admin') }}" class="settings-link">{{ icon('settings') }}账号管理</a>{% endif %}
+      {% if user.is_admin %}<a href="{{ url_for('public_template_admin' if studio_login else 'admin') }}" class="settings-link" data-open-management="{{ 'templates' if studio_login else 'members' }}">{{ icon('settings') }}管理</a>{% endif %}
       <div class="user-row">
         <a class="profile-link" href="{{ url_for('profile') }}" title="个人资料" aria-label="个人资料，{{ user.real_name or user.username }}">
-          <span class="avatar" aria-hidden="true">{{ (user.real_name or user.username)[:1]|upper }}</span>
+          <cgo-avatar size="32" glass-mode="flat" name="{{ user.real_name or user.username }}" aria-hidden="true"></cgo-avatar><span class="avatar" aria-hidden="true">{{ (user.real_name or user.username)[:1]|upper }}</span>
           <span class="user-name"><b>{{ user.real_name or user.username }}</b><small>个人资料</small></span>
         </a>
         <form method="post" action="{{ url_for('logout') }}">
@@ -56,20 +66,45 @@
   <button id="sidebarBackdrop" class="sidebar-backdrop" type="button" tabindex="-1" aria-label="关闭导航"></button>
   <main class="main">
     <header class="topbar">
-      <button id="sidebarToggle" class="icon-button" type="button" aria-label="切换侧栏" aria-controls="sidebar">{{ icon('sidebar') }}</button>
-      <span class="toolbar-divider" aria-hidden="true"></span><div class="page-title">新对话</div>
-      <label class="model-control" title="选择模型">{{ icon('model') }}<select id="modelSelect" aria-label="选择模型"><option value="">读取模型中…</option></select></label>
-      <details class="chat-menu" id="chatMenu" hidden>
-        <summary class="icon-button" aria-label="当前对话选项" title="当前对话选项">{{ icon('more') }}</summary>
-        <div class="chat-menu-items"><button id="renameChat" type="button">重命名</button><button id="pinChat" type="button">置顶对话</button><button id="archiveChat" type="button">归档对话</button><button id="deleteChat" class="danger-action" type="button">删除对话</button></div>
-      </details>
+      <div class="toolbar-panel toolbar-context">
+        <button id="sidebarToggle" class="float-trigger" type="button" aria-controls="sidebar" aria-expanded="false">
+          {{ icon('sidebar') }}<span class="sidebar-open-label">打开会话</span><span class="sidebar-close-label">收起会话</span>
+        </button>
+        <span class="toolbar-divider" aria-hidden="true"></span>
+        <div class="page-title">新对话</div>
+      </div>
+      <div class="toolbar-panel toolbar-actions">
+        <label class="model-control" title="选择模型">
+          {{ icon('model') }}<select id="modelSelect" aria-label="选择模型"><option value="">读取模型中…</option></select>
+        </label>
+        <details class="chat-menu" id="workspaceMenu">
+          <summary class="float-trigger" id="workspaceMenuToggle" aria-controls="workspaceMenuPanel">{{ icon('more') }}<span>更多</span></summary>
+          <div class="chat-menu-items" id="workspaceMenuPanel">
+            <div class="float-menu-heading">
+              <span class="float-menu-caption">工作台</span>
+              <button class="float-trigger float-dismiss" type="button" data-menu-close>{{ icon('close') }}关闭</button>
+            </div>
+            <button data-workspace-target="newChat" data-menu-icon="add" type="button">新建对话</button>
+            <button data-workspace-target="navChats" data-menu-icon="chat" type="button">会话</button>
+            <button data-workspace-target="navBookmarks" data-menu-icon="bookmark" type="button">收藏与笔记</button>
+            <button data-workspace-target="openTemplates" data-menu-icon="file" type="button">提示模板</button>
+            <div id="chatMenu" class="float-menu-group" hidden>
+              <div class="float-menu-caption">当前对话</div>
+              <button id="renameChat" data-menu-icon="edit" type="button">重命名</button>
+              <button id="pinChat" data-menu-icon="pin" type="button">置顶对话</button>
+              <button id="archiveChat" data-menu-icon="folder" type="button">归档对话</button>
+              <button id="deleteChat" data-menu-icon="delete" class="danger-action" type="button">删除对话</button>
+            </div>
+          </div>
+        </details>
+      </div>
     </header>
     <div id="notice" class="live-notice" role="status" aria-live="polite" hidden></div>
     <div id="chatSurface" class="chat-surface is-empty">
       <section id="conversation" class="conversation" aria-label="对话">
         <div id="welcome" class="welcome">
-          <div class="welcome-heading"><time id="welcomeDate"></time><h1>你好，<bdi>{{ user.real_name or user.username }}</bdi></h1></div>
           <img class="welcome-art" src="{{ url_for('static', filename='paper-plane.webp', v='1.4.0') }}" width="176" height="124" alt="" draggable="false">
+          <div class="welcome-heading"><h1>你好，<bdi>{{ user.real_name or user.username }}</bdi></h1><time id="welcomeDate" hidden></time></div>
         </div>
         <div id="messages" class="messages"></div>
       </section>
@@ -77,16 +112,16 @@
         <button id="jumpLatest" class="jump-latest" type="button" hidden>↓ 回到最新消息</button>
         <div class="composer-box">
           <div class="attachment-tray"><div id="uploadQueue" class="upload-queue" aria-live="polite"></div><div id="pendingFiles" class="pending-files"></div></div>
-          <textarea id="messageInput" rows="1" placeholder="写点什么…" aria-label="消息内容" maxlength="20000"></textarea>
+          <textarea id="messageInput" rows="1" placeholder="输入消息…" aria-label="消息内容" maxlength="20000"></textarea>
           <div class="composer-foot">
             <div class="composer-tools">
-              <button type="button" id="attachFile" class="tool-button" title="添加照片或文件">{{ icon('file') }}附件</button>
+              <button type="button" id="attachFile" class="tool-button" data-cgo-action="info" data-cgo-glyph="link" title="添加照片或文件">{{ icon('file') }}附件</button>
               <input id="fileInput" type="file" multiple hidden>
-              <button id="openTemplates" type="button" class="tool-button" title="选择提示模板">{{ icon('template') }}模板</button>
+              <button id="openTemplates" type="button" class="tool-button" data-cgo-action="info" data-cgo-glyph="file" title="选择提示模板">{{ icon('template') }}模板</button>
             </div>
             <div class="send-controls">
-              <button id="stopButton" type="button" class="stop-button" hidden>停止</button>
-              <button id="sendButton" type="submit" class="send-button" aria-label="发送" title="发送">{{ icon('arrow') }}</button>
+              <button id="stopButton" type="button" class="stop-button" data-cgo-action="info" hidden>停止</button>
+              <button id="sendButton" type="submit" class="send-button" data-cgo-action="primary" data-cgo-glyph="arrow-up" data-cgo-icon-only aria-label="发送" title="发送">{{ icon('arrow') }}</button>
             </div>
           </div>
         </div>
@@ -96,6 +131,7 @@
     <section id="workspaceMain" class="workspace-main" hidden>
       <div id="bookmarksPage" class="workspace-page" hidden>
         <header class="workspace-page-header"><h1>收藏与笔记</h1><label class="search-box">{{ icon('search') }}<input id="bookmarkPageSearch" aria-label="搜索收藏" type="search" placeholder="搜索收藏" enterkeyhint="search"></label></header>
+        <p id="bookmarkStatus" class="bookmark-status" role="status"></p>
         <div id="bookmarkResults" class="bookmark-grid"></div>
       </div>
     </section>
@@ -103,9 +139,21 @@
 </div>
 <dialog id="workspaceDialog" class="workspace-dialog" aria-labelledby="dialogTitle">
   <div class="dialog-shell"><header class="dialog-header"><h2 id="dialogTitle">提示模板</h2>
-    <button id="dialogClose" class="icon-button" type="button" aria-label="关闭对话框">{{ icon('close') }}</button>
+    <button id="dialogClose" class="float-trigger" type="button" aria-label="关闭对话框" data-cgo-action="info" data-cgo-glyph="close">关闭</button>
   </header><div id="dialogBody" class="dialog-body"></div><div id="dialogNotice" role="status" hidden></div></div>
 </dialog>
-<script src="{{ url_for('static', filename='vendor/markdown-it/markdown-it.min.js', v='15.0.3') }}"></script><script src="{{ url_for('static', filename='vendor/dompurify/purify.min.js', v='3.4.18') }}"></script><script src="{{ url_for('static', filename='vendor/katex/katex.min.js', v='0.19.1') }}"></script><script src="{{ url_for('static', filename='app.js', v='1.4.0') }}"></script>
-<script src="{{ url_for('static', filename='workspace.js', v='1.4.0') }}"></script>
+{% if user.is_admin %}
+<dialog id="managementDialog" class="management-dialog" aria-labelledby="managementTitle">
+  <div class="management-window" data-management-window data-management-initial="{{ 'templates' if studio_login else 'members' }}" data-management-url="{{ url_for('public_template_admin' if studio_login else 'admin') }}">
+    {{ management.chrome('templates' if studio_login else 'members', true, not studio_login) }}
+    <div class="management-scroll">
+      <p class="management-feedback" data-management-feedback role="status" hidden></p>
+      <div data-management-content></div>
+    </div>
+  </div>
+</dialog>
+{% endif %}
+<script src="{{ url_for('static', filename='vendor/markdown-it/markdown-it.min.js', v='15.0.3') }}"></script><script src="{{ url_for('static', filename='vendor/dompurify/purify.min.js', v='3.4.18') }}"></script><script src="{{ url_for('static', filename='vendor/katex/katex.min.js', v='0.19.1') }}"></script><script src="{{ url_for('static', filename='app.js', v='math1') }}"></script>
+<script src="{{ url_for('static', filename='workspace.js', v='pages1') }}"></script>
+<script src="{{ url_for('static', filename='chat-ui.js', v='cgo3') }}" defer></script>
 {% endblock %}

@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% import 'management_window.html' as management with context %}
+{% block head %}{{ management.head_styles(true) }}{% endblock %}
+{% block body %}
+<main class="management-standalone">
+  <div class="management-window" data-management-window data-management-initial="{% block initial %}members{% endblock %}"{% if not local_data and not studio_login %} data-management-url="{{ url_for('admin') }}"{% endif %}>
+    {{ management.chrome('members' if local_data else 'templates', false, local_data) }}
+    <div class="management-scroll">
+      <p class="management-feedback" data-management-feedback role="status" hidden></p>
+      <div data-management-content>
+        {% block management_content %}{% endblock %}
+      </div>
+    </div>
+  </div>
+</main>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% macro chrome(initial, embedded, local_data) %}
+  {% set sections = [('members', '成员', 'user'), ('templates', '公共模板', 'file'), ('access', '登录与权限', 'lock')] %}
+  <header class="management-header">
+    <h1 id="managementTitle"><cgo-icon name="settings" size="19" color-mode="mono" aria-hidden="true"></cgo-icon>管理</h1>
+    {% if embedded %}
+      <button type="button" class="management-close" data-management-close><cgo-icon name="close" size="16" color-mode="mono" aria-hidden="true"></cgo-icon>关闭</button>
+    {% else %}
+      <a class="management-close" href="{{ url_for('index') }}">返回聊天</a>
+    {% endif %}
+  </header>
+  <nav class="management-tabs" aria-label="管理分类">
+    {% for key, label, glyph in sections if key != 'members' or not studio_login %}
+      {% set route = url_for('public_template_admin' if key == 'templates' or studio_login else 'admin') %}
+      <a id="management-tab-{{ key }}" href="{% if not embedded and (local_data or studio_login or key == 'templates') %}#management-{{ key }}{% else %}{{ route }}#management-{{ key }}{% endif %}" data-management-tab="{{ key }}" {% if key == initial %}aria-current="page"{% endif %}><cgo-icon name="{{ glyph }}" size="16" color-mode="mono" aria-hidden="true"></cgo-icon>{{ label }}</a>
+    {% endfor %}
+  </nav>
+{% endmacro %}
+
+{% macro head_styles(load_components=false) %}
+  {% if load_components %}
+    <link id="cgo-clr-style" rel="stylesheet" href="{{ url_for('static', filename='vendor/cgo-ui/2.2.2/cgo_clr.css') }}">
+    <script type="module" src="{{ url_for('static', filename='vendor/cgo-ui/2.2.2/cgo-ui.js') }}"></script>
+  {% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='management.css', v='manage1') }}">
+  <script type="module" src="{{ url_for('static', filename='management.js', v='manage1') }}"></script>
+{% endmacro %}

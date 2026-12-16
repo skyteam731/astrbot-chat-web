@@ -1,4 +1,4 @@
-/* Account pages: quiet glass panels and compact preference rows. */
+/* Account pages and compact preference rows. */
 .login-wrap,
 .admin-wrap,
 .public-template-dialog {
@@ -7,12 +7,12 @@
   --account-muted: #8791a0;
   --account-line: rgba(39, 54, 75, .12);
   --account-line-strong: rgba(39, 54, 75, .18);
-  --account-blue: #304f78;
-  --account-blue-hover: #263f62;
-  --account-glass: rgba(250, 251, 252, .78);
-  --account-white: rgba(255, 255, 255, .88);
-  --account-shadow: 0 18px 54px rgba(30, 42, 59, .10), inset 0 1px rgba(255, 255, 255, .96);
-  --account-radius: 20px;
+  --account-blue: var(--accent);
+  --account-blue-hover: var(--accent-hover);
+  --account-glass: #fff;
+  --account-white: #fff;
+  --account-shadow: none;
+  --account-radius: 13px;
   color: var(--account-ink);
   font: 400 15px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Noto Sans SC", "PingFang SC", sans-serif;
   font-optical-sizing: auto;
@@ -39,6 +39,19 @@
 }
 
 /* Sign in */
+.studio-login-alternative {
+  display: block;
+  padding: 10px 12px;
+  margin-top: 12px;
+  border: 1px solid var(--account-line-strong);
+  border-radius: 10px;
+  color: var(--account-blue);
+  text-align: center;
+  text-decoration: none;
+  font-weight: 600;
+}
+.studio-login-alternative:hover { background: var(--account-white); }
+
 .login-wrap {
   height: 100vh;
   height: 100dvh;
