@@ -1,0 +1,19 @@
+body:has(.profile-wrap) {background:#f5f8fa}
+.admin-wrap.profile-wrap {
+  --account-ink:#143247;
+  --account-sub:#526676;
+  --account-line:#d7e2e8;
+  --account-blue:#063f5a;
+  --account-blue-hover:#1b6f92;
+  --accent:var(--account-blue);
+  max-width:780px;
+}
+.profile-wrap .account-page-header {max-width:720px}
+.profile-wrap .back-link {color:var(--account-sub)}
+.profile-wrap .account-heading {align-items:center}
+.profile-wrap .account-heading h1 {font-size:clamp(25px,3vw,30px)}
+.profile-wrap .settings-group {background:white;border:1px solid var(--account-line);border-radius:14px;box-shadow:0 2px 8px rgb(14 49 68 / 5%)}
+.profile-wrap .profile-avatar,.profile-wrap .section-icon {background:#e6f1f6;color:#075477}
+.profile-wrap .settings-value {min-width:0;overflow-wrap:anywhere}
+.profile-wrap .settings-actions button {min-height:42px;border-radius:9px}
+.profile-wrap input:focus-visible,.profile-wrap button:focus-visible,.profile-wrap a:focus-visible {outline:2px solid #075477;outline-offset:3px}

@@ -1,0 +1,14 @@
+[Unit]
+Description=Insetext local OCR
+
+[Socket]
+ListenStream=/run/insetext-ocr.sock
+SocketUser=multitalk
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+Backlog=2
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

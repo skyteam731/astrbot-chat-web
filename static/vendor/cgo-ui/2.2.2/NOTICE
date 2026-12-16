@@ -1,0 +1,14 @@
+CGoUI
+Copyright 2026 Central Go Team.
+
+This distribution includes or interoperates with third-party software under
+separate licenses:
+
+- The self-contained vanilla Web Components bundle includes Lit / lit-html /
+  lit-element runtime code under the BSD-3-Clause license.
+- The optional React adapter interoperates with @lit/react (BSD-3-Clause),
+  React and React DOM (MIT) as external/peer dependencies.
+
+The complete third-party attribution and license texts are reproduced in
+THIRD_PARTY_NOTICES.md. Those third-party terms are not replaced or modified by
+CGoUI's Apache License 2.0.

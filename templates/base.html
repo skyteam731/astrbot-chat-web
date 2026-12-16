@@ -1,3 +1,17 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="csrf-token" content="{{ csrf_token() }}"><title>{{ title or '请输入文本工作室' }}</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='5') }}"><link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css', v='0.19.1') }}"></head>
-<body>{% block body %}{% endblock %}</body></html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="theme-color" content="#f6f7fa">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  <meta name="chat-root" content="{{ request.script_root }}">
+  <title>{{ title or '请输入文本工作室' }}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='studio-mark.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css', v='desk1') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css', v='0.19.1') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='account.css', v='desk1') }}">
+  {% block head %}{% endblock %}
+</head>
+<body>{% block body %}{% endblock %}</body>
+</html>

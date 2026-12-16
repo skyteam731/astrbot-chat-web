@@ -1,0 +1,6 @@
+{% extends 'management_page.html' %}
+{% block initial %}templates{% endblock %}
+{% block management_content %}
+  {% include 'management_templates.html' %}
+  {% if studio_login %}{% include 'management_access.html' %}{% endif %}
+{% endblock %}

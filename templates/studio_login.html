@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='studio-login.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='chat-entry.css', v='auth1') }}">
+{% endblock %}
+{% block body %}
+<main class="login-wrap">
+  <section class="login-card studio-signin" aria-labelledby="loginTitle">
+    <a class="account-brand" href="{{ url_for('login') }}" aria-label="请输入文本工作室">
+      <img class="account-brand-mark" src="{{ url_for('static', filename='studio-mark.svg') }}" alt="">
+      <span class="account-brand-name">请输入文本工作室</span>
+    </a>
+    <header class="login-intro"><h1 id="loginTitle">工作室登录</h1></header>
+    {% if error %}<p role="alert" class="error">{{ error }}</p>{% endif %}
+    <a class="studio-signin-link" href="{{ url_for('studio_auth.studio_login', next=next_path) }}">
+      <span class="studio-signin-label">从请输入文本工作室登录</span>
+      <span class="studio-signin-spinner" aria-hidden="true"></span>
+    </a>
+    <span class="studio-signin-status" role="status"></span>
+  </section>
+</main>
+<div class="studio-signin-wash" aria-hidden="true"></div>
+<script defer src="{{ url_for('static', filename='studio-login.js') }}"></script>
+{% endblock %}
